@@ -17,7 +17,7 @@ import { traceGeetaSide, type MappingRow } from "./docs/mapping";
 import { GEETA, INPUT_FIELDS_DIR, TEST_DIR, geetaLabel, inputFieldsBaseName, requireTestSet } from "./geeta-source";
 import { PACKAGE_ROOT, inWorkspace } from "./workspace";
 
-type FieldDef = { label?: string; unit?: string; type?: string; options?: string[]; dependentOn?: string; optionsBy?: Record<string, string[]> };
+type FieldDef = { label?: string; unit?: string; type?: string; options?: string[]; dependentOn?: string; optionsBy?: Record<string, string[]>; optionsFrom?: { Table?: string; Field?: string } };
 type Catalogue = { section: string; ref: string; symbol: string; description: string; unit: string; kind: string; file: string }[];
 
 const MAX_OPTIONS = 60;
@@ -30,7 +30,7 @@ const fieldDefs = (excelFile: string | undefined) => {
   const def = (d: any, label?: string): FieldDef => {
     const options = d?.Options && !d.DependentOn ? (Array.isArray(d.Options) ? d.Options.map(String) : Object.keys(d.Options)) : undefined;
     const optionsBy = d?.Options && d.DependentOn ? Object.fromEntries(Object.entries<any>(d.Options).map(([k, v]) => [k, Object.keys(v ?? {})])) : undefined;
-    return { label: d?.Label ?? label, unit: d?.Unit, type: d?.CellType, options, dependentOn: d?.DependentOn, optionsBy };
+    return { label: d?.Label ?? label, unit: d?.Unit, type: d?.CellType, options, dependentOn: d?.DependentOn, optionsBy, optionsFrom: d?.OptionsFrom };
   };
   for (const file of ["Common_InputFields.json", ...(excelFile ? [`${inputFieldsBaseName(excelFile)}_InputFields.json`] : [])]) {
     const p = path.join(INPUT_FIELDS_DIR, file);
@@ -159,6 +159,7 @@ export const buildBrief = (test: string): string => {
         if (d.options?.length) lines.push(`- Options (${d.options.length}): ${list(d.options.map(show), MAX_OPTIONS)}`);
         if (d.optionsBy)
           for (const [parent, opts] of Object.entries(d.optionsBy)) lines.push(`- Options when ${d.dependentOn} is "${parent}" (${opts.length}): ${list(opts.map(show), MAX_OPTIONS)}`);
+        if (d.optionsFrom?.Table) lines.push(`- Options: the ${d.optionsFrom.Field ?? "entries"} of the rows entered in ${d.optionsFrom.Table}`);
       }
       // Neutral inputs are named by their catalogue symbol or by its description, either with a note in brackets
       // ("E_gijy (CH4, t/ha burnt)")

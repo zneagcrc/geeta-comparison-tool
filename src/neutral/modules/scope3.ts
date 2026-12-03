@@ -186,6 +186,8 @@ const REC_COLS = [
 export const SCOPE3: ModuleSpec = {
   test: "Scope3",
   section: "15 Scope 3",
+  // The fertiliser tables' ingredients, as the fertiliser format has them
+  adapt: FERTILISER.adapt,
   cells: [
     ...SITE_CELLS,
     ...FERTILISER.cells.filter((c) => c.cell.startsWith("X_Cell_Fertiliser_")),

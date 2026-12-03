@@ -68,7 +68,7 @@ export interface PoultryScenario {
      */
     PF?: number | Routes<number>;
     /**
-     * GEETA's working files after VEERG_0.0.0.6, in place of PF and the destination tables: the fraction of manure removed
+     * VEERG_0.0.0.7 and later, in place of PF and the destination tables: the fraction of manure removed
      * from the system (PF = 1 - it; blank: none removed), as recorded, as the feedlot, dairy and pig scenarios hold it.
      */
     "fraction of manure removed from the system"?: number;
@@ -81,7 +81,7 @@ export interface PoultryScenario {
     "poultry production system"?: string;
     /**
      * Where manure from each route goes; PF = "Fert for own farm" + "Direct application to soil". Only in releases with
-     * the destination tables: GEETA's working files after VEERG_0.0.0.6 take the fraction of manure removed from the
+     * the destination tables: VEERG_0.0.0.7 and later take the fraction of manure removed from the
      * system instead (PF = 1 - that fraction), and the scenario then has no "manure destinations".
      */
     "manure destinations"?: Routes<{ Sold: number; "Fert for own farm": number; "Direct application to soil": number }>;
@@ -113,13 +113,36 @@ const stage2Shares = (row: Record<string, any>) => {
   return nonZero([...shares, ["13 = Direct application to soils", direct]]);
 };
 
+/**
+ * The classes with no birds in a (VEERG_0.0.0.3-named) fixture, by their workbook column name. The neutral format
+ * leaves them out, so what the workbook holds for them (stay, diet, manure systems) isn't written back.
+ */
+export const inactiveClasses = (input: any) => {
+  const movement = table(input, "X_Table_Poultry_Movement");
+  return new Set(Object.values(CLASSES).map((c) => c.veerg as string).filter((c) => !(Number(movement[c]?.Head) > 0)));
+};
+/**
+ * The stage 2 shares the neutral format leaves out: a class's shares from a primary system that class doesn't use
+ * (stage 1 share 0). `table` is the fixture's table name, `member` the class's workbook column name.
+ */
+export const unusedStage2 = (input: any) => {
+  const stage1 = table(input, "X_Table_Poultry_Stage1MMS");
+  return (tableName: string, member: string) => {
+    const m1 = tableName.match(/^X_Table_Poultry_Stage2MMS_([A-Za-z]+)$/)?.[1];
+    return m1 !== undefined && !(Number.parseFloat(stage1[member]?.[m1] ?? "0") > 0);
+  };
+};
+/** The fixture tables kept per class, whose columns for a class with no birds the neutral format leaves out. */
+export const PER_CLASS_TABLES = /^X_Table_Poultry_(Movement|Diet_Method2|Stage1MMS|Stage2MMS_[A-Za-z]+)$/;
+
 // ---------- workbook fixture -> neutral
 
 export const poultryFromVeerg = (input: any): PoultryScenario => {
   const movement = table(input, "X_Table_Poultry_Movement");
   const diet = table(input, "X_Table_Poultry_Diet_Method2");
   const stage1 = table(input, "X_Table_Poultry_Stage1MMS");
-  const active = (Object.keys(CLASSES) as PoultryClass[]).filter((c) => Number(movement[CLASSES[c].veerg]?.Head) > 0);
+  const inactive = inactiveClasses(input);
+  const active = (Object.keys(CLASSES) as PoultryClass[]).filter((c) => !inactive.has(CLASSES[c].veerg));
   const byClass = <T>(f: (c: PoultryClass) => T | undefined) =>
     Object.fromEntries(active.map((c) => [c, f(c)]).filter(([, v]) => v !== undefined)) as ByClass<T>;
   const dietValue = (field: string) => (c: PoultryClass) => {
@@ -135,7 +158,7 @@ export const poultryFromVeerg = (input: any): PoultryScenario => {
     return routes;
   });
 
-  // From the working files after VEERG_0.0.0.6: one fraction of manure removed from the system (PF = 1 - it), as recorded
+  // From VEERG_0.0.0.7: one fraction of manure removed from the system (PF = 1 - it), as recorded
   const removed = input.X_Cell_Poultry_FractionManureRemoved;
   const hasDestinations = (input.InputTables ?? []).some((t: any) => /^X_Table_Poultry_Stage2MMS_[A-Za-z]+_Destinations$/.test(t.TableName));
 

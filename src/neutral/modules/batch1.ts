@@ -181,8 +181,8 @@ export const ELECTRICITY: ModuleSpec = {
     { cell: "X_Cell_Electricity_Location_AmountPurchasedInkWh", place: "inputs", key: "Q_elec (location-based)" },
     { cell: "X_Cell_Electricity_Location_GridElectricityPurchasedFrom", place: "inputs", key: "grid electricity was purchased from g" },
     { cell: "X_Cell_Electricity_Market_AmountPurchasedExcludingGreenPower", place: "inputs", key: "Q_elec (market-based, excluding GreenPower)" },
-    { cell: "X_Cell_Electricity_Market_RenewablePowerPercentage", place: "inputs", key: "RPP", percent: true },
-    { cell: "X_Cell_Electricity_Market_JurisdictionalRenewablePowerPercentage", place: "inputs", key: "JRPP", percent: true },
+    { cell: "X_Cell_Electricity_Market_RenewablePowerPercentage", place: "inputs", key: "RPP (per cent)", percent: "per cent" },
+    { cell: "X_Cell_Electricity_Market_JurisdictionalRenewablePowerPercentage", place: "inputs", key: "JRPP (per cent)", percent: "per cent" },
     // Added to REC_surrendered (as MWh) by the workbook
     { cell: "X_Cell_Electricity_Market_AmountPurchasedGreenPower", place: "inputs", key: "GreenPower purchased (kWh)" },
   ],

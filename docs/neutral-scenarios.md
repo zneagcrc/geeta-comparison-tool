@@ -27,7 +27,11 @@ test, one file per fixture scenario, exported from the workbook test fixtures.
   allocation; SOC loss from clearing `a_ij13y`, with the site's `IBRA7 region r`);
 - the SavCAM results for 16.5 (`DeltaC_HRZiy`, `DeltaC_LRZiy`, `E_HRZiy`, `E_LRZiy`);
 - perennial woody crops for 16.6: crop type `c`, plantings (`A_ct`) and clearing (`AC_c`), and the Method 2
-  `ActualStemDensity` or `BAM_c`.
+  `ActualStemDensity` or `BAM_c`;
+- the share of each planting's land use change, biomass burning and clearing emissions assigned to the enterprise
+  (with whether wildfires are excluded, the inventory year last reported, and for savanna burning whether it counts
+  and the enterprise's share), and the carbon credits of a planting. GEETA says "assigned" for an enterprise's share
+  and keeps "allocation" for splitting the enterprise's emissions between its products.
 
 ### Enterprises
 
@@ -38,18 +42,22 @@ test, one file per fixture scenario, exported from the workbook test fixtures.
 
 An enterprise file is made of the module formats (`src/neutral/enterprise.ts`): one part per module under `modules`, by
 the module's section, sharing one `site`. Each workbook field belongs to exactly one part. The enterprises' chapter 16
-records use the `16 Land use change and forestry` part, which also holds the plantings and clearing assigned to an
-enterprise and its products. Two formats exist for the enterprises only:
+records use the `16 Land use change and forestry` part, which also holds what is assigned to the enterprise (up to
+VEERG_0.0.0.7: the carbon removed or released per event, by hand, and its split between products). Two formats exist
+for the enterprises only:
 
 - `Enterprise production and allocation` (`src/neutral/modules/enterprise-production.ts`): production cycle, products
-  (manure, eggs, grain, hay, cotton lint and seed, and cotton's round-module harvest), livestock sold, and the income
-  shares used to allocate emissions to products. Names from the workbook's labels.
+  (manure, eggs, grain, hay, cotton lint and seed, and cotton's round-module harvest), livestock sold, the income
+  shares, and the allocation factors used for product emissions intensity (`allocation <a> factor, product <p>`:
+  numbered as the workbook numbers them, since what allocation 1 and 2 are, and which products, is the enterprise's;
+  only cotton's allocation 1 is entered). Names from the workbook's labels.
 - `Data quality` (`src/neutral/modules/data-quality.ts`): temporal representativeness, spatial resolution and sample
   size per input group (Common Requirements Framework).
 
 Values the workbook calculates (formula cells) say so in their name, or, for the poultry Method 1 diet and stage 2
-direct application tables the poultry format leaves out, sit under `workbook.calculated`. Anything no format covers
-would sit under `workbook` (`cells`, `tables`); none does now.
+direct application values the poultry format leaves out, sit under `workbook.calculated`. Anything no format covers
+sits under `workbook` (`cells`, `tables`), as the workbook has it: now only what the workbook holds for a poultry class
+with no birds (its stay, diet and manure systems), which the poultry format leaves out.
 
 ## Format
 
@@ -83,9 +91,10 @@ would sit under `workbook` (`cells`, `tables`); none does now.
 - **Methods.** Inputs the workbook takes separately for each method carry the method in the key
   (`"F_removed (Method 1)"`, `"N_jkl (Method 2, months)"`). Method 2 farm data otherwise uses the plain symbol (`I_j`,
   `VS_j`).
-- **Fractions are 0-1** where the workbook takes a percentage string ("20%"). Values the workbook takes as whole per
-  cent stay as numbers, with "(per cent)" in the key. (VEERG_0.0.0.4 writes percentages as numbers; the neutral
-  values are the same as before.)
+- **Fractions and percentages as GEETA has them.** Each value is in the unit the release's `InputFields` gives the
+  input, with no conversion: a fraction (0-1) stays a fraction, a percentage stays a number of per cent, and its key
+  says "(per cent)" (`LR_jk (per cent)`, `FC_j (per cent)`, `EE_j (per cent)`, `turnout rate (per cent)`,
+  `RPP (per cent)`). Inputs no format covers keep the release's own form under `workbook`.
 - **The same in every release.** The conversion is written against VEERG_0.0.0.3's test input names and translates
   newer releases with their `Schemas/renames.json` (`src/neutral/geeta-format.ts`), one release at a time back to
   0.0.0.3, so a scenario's neutral file only changes where a release changed its data.
@@ -93,8 +102,27 @@ would sit under `workbook` (`cells`, `tables`); none does now.
 - **`workbook`** holds what isn't a methodology input: front-end conveniences (farm name, the dairy production system
   template), the workbook's Method 1 lookup tables (Appendix A defaults, filled in by formulas), and columns the
   workbook calculates (marked "(calculated by the workbook)"). They are kept so conversion is lossless.
+- **Inorganic fertiliser ingredients** (`src/neutral/fertiliser-rows.ts`; the Fertiliser and Scope 3 formats and the
+  enterprises). Each row of `"inorganic fertiliser products applied"` (branded products) and `"custom inorganic
+  fertiliser blends applied"` lists its `ingredients`, in the workbook's column order: `"fertiliser type f"`,
+  `"fraction of product"` (kg of the ingredient per kg of product: for `"Nitrogen - Ammoniacal"`, `"Nitrogen - Nitrate"`
+  and `"Nitrogen - Generic"` that is the N itself), and GEETA's values for the type: `"FN_inorganicf (GEETA lookup)"`,
+  `"FU_f (GEETA lookup)"` and `"basis (GEETA lookup)"`, the group `FracGASF_f` is chosen by (VEERG Tables A.2.2.3,
+  A.2.2.4 and A.2.2.6 with GEETA's additions, from the release's `generated-sourcedata`). So a calculator works the N
+  (fraction x FN), the urea (fraction x FU) and the volatilised N from the file alone. An ingredient that isn't one of
+  GEETA's types (Magnesium, Boron, ...) has FN and FU 0 and no basis: GEETA counts nothing for it.
+  - A branded product row that records only the product (the workbook looks the rest up) gets what GEETA's product
+    table (the fertiliser workbook's `FertiliserProducts`) gives: `unit`, `density (kg/L)`, `ingredients` (the first
+    six, as the workbook reads them), `N fraction declared`, `urea sourced`, `ammonia source`, named under `"from
+    GEETA's product table"`. They aren't written back: the workbook looks them up again.
+  - Written to the workbook, a branded row whose product GEETA doesn't list (or that has none) but that gives its
+    ingredients becomes custom blend rows, which take up to four ingredients of GEETA's types, in kg: as many rows as
+    the ingredients need, each with the row's amounts (every equation adds rows up), litres converted with the
+    density, ingredients without N or urea that GEETA has no type for left out. A custom blend has no declared N, so
+    Method 2 then takes the N from the ingredients; an ingredient with N or urea that isn't one of GEETA's types is
+    refused.
 - Poultry (the pilot) differs in one respect: its manure destinations are in `workbook` and `PF` in `inputs`.
-- **Manure removed.** GEETA's working files after VEERG_0.0.0.6 replace the manure destination tables of the feedlot,
+- **Manure removed.** VEERG_0.0.0.7 and later replace the manure destination tables of the feedlot,
   dairy, pig and poultry manure modules (sold / fertiliser for own farm / direct application to soil, behind `PF`)
   with one input, the fraction of manure removed from the system (`PF` = 1 - it). All four keep it as recorded,
   `"fraction of manure removed from the system"` in `inputs` (blank: none removed), in place of `"manure destinations"`

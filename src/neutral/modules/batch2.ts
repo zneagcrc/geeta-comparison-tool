@@ -3,6 +3,7 @@
 // Appendix A's tables write them. Source documents: pre-release accepted chapters 5-7 (14 Oct 2026) and Appendix A.
 // Columns the workbook calculates are carried (so conversion stays lossless) and marked "(calculated by the workbook)".
 import { type FieldSpec, type ModuleSpec, SITE_CELLS } from "../engine";
+import { readFertiliserRows, writeFertiliserRows } from "../fertiliser-rows";
 
 const ROWS = { MatrixType: "RowsToCols", ColumnOffset: 0, RowOffset: null };
 const FERT_ROWS = { SheetGrouping: "Fertiliser", ...ROWS };
@@ -29,6 +30,8 @@ const inorganicCommon: FieldSpec[] = [
 export const FERTILISER: ModuleSpec = {
   test: "Fertiliser",
   section: "5 Fertiliser and lime",
+  // Inorganic fertiliser ingredients as a list with GEETA's FN, FU and basis; a branded product's looked-up values
+  adapt: { read: readFertiliserRows, write: writeFertiliserRows },
   cells: [
     ...SITE_CELLS,
     { cell: "X_Cell_Fertiliser_ProductionSystem", place: "inputs", key: "production system j" },
@@ -75,6 +78,7 @@ export const FERTILISER: ModuleSpec = {
         { field: "ProductType", key: "product type" },
         { field: "PercentOfLimestoneInLime", key: "FracLime", percent: true },
         { field: "AmountApplied", key: "amount applied (t/ha)" },
+        { field: "ApplicationArea", key: "area applied (ha)" },
       ],
     },
     {

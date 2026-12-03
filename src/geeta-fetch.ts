@@ -14,8 +14,11 @@ import { RELEASES_DIR, ROOT, geetaConfig } from "./geeta-source";
 import { downloadAsset } from "./geeta-github";
 import { SPEC_RELEASE, renamesChain } from "./neutral/geeta-format";
 
-/** The manifest toolingContract versions this tool can read (bumped when the fixture format changes). */
-const SUPPORTED_CONTRACTS = [1, 2];
+/**
+ * The manifest toolingContract versions this tool can read (bumped when the fixture format changes). 3 (VEERG_0.0.0.7):
+ * a dropdown filled from another input table's rows has InputFields `OptionsFrom` ({ Table, Field }) and no `Options`.
+ */
+const SUPPORTED_CONTRACTS = [1, 2, 3];
 
 type Manifest = {
   release: string;

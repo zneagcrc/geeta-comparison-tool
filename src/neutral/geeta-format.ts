@@ -145,7 +145,7 @@ const changesFor = (step: Step, test: string): SchemaChanges => {
   const unit = (u: any): Unit => (u?.to === "percent" ? "percent" : u?.to === "number" ? "number" : "fraction");
   const cells = new Map(Object.entries<any>(schema.cells?.unitChanged ?? {}).map(([c, u]) => [c, unit(u)]));
   const tables = new Map<string, TableChanges>();
-  for (const [table, t] of Object.entries<any>(schema.tables ?? {})) {
+  const add = (table: string, t: any) => {
     const names = new Map<string, string>();
     let months: TableChanges["months"];
     for (const [old, now] of Object.entries<string>({ ...t.renamed?.fields, ...t.renamed?.rows })) {
@@ -156,6 +156,18 @@ const changesFor = (step: Step, test: string): SchemaChanges => {
     }
     const outer = new Map(step.extras ? UNLISTED_OUTER.filter((u) => u.table.test(table)).flatMap((u) => Object.entries(u.names)) : []);
     tables.set(table, { names, outer, units: new Map(Object.entries<any>(t.unitChanged ?? {}).map(([f, u]) => [f, unit(u)])), months });
+  };
+  for (const [table, t] of Object.entries<any>(schema.tables ?? {})) add(table, t);
+  // A table this workbook gained in a later release came in under that release's names, so a step before it has
+  // nothing for the table here. The specs read the table in SPEC_RELEASE's names, so it takes the changes the
+  // workbooks that already had the table list in this step (e.g. the sheep enterprise's fertiliser and lime tables,
+  // added in 0.0.0.6, take the 0.0.0.4 renames the other enterprises list).
+  const { steps } = load();
+  const later = steps.slice(0, steps.indexOf(step));
+  for (const table of new Set(later.flatMap((s) => schemaOf(s, test).tablesAdded ?? []))) {
+    if (tables.has(table)) continue;
+    const other = Object.values<any>(step.renames.schemas).find((s) => s?.tables?.[table]);
+    if (other) add(table, other.tables[table]);
   }
   const out = { cells, removedCells: new Set<string>(schema.cells?.removed ?? []), tables };
   changesCache.set(cacheKey, out);

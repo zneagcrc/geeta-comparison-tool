@@ -191,8 +191,6 @@ body.scenario{height:100vh;display:flex;flex-direction:column;overflow:hidden}
 .sidebar .meta .tag{display:block;margin:.3rem 0}
 .sidebar .meta .desc{font-style:italic;color:var(--text-secondary);margin:.3rem 0}
 .sidebar .meta ul{margin:.3rem 0 0;padding-left:1.1rem}
-.sidebar .legend dt{font-weight:700;margin-top:.3rem}
-.sidebar .legend dd{margin:0 0 0 .8rem;color:var(--text-secondary)}
 .panes{flex:1 1 auto;display:flex;min-width:0}
 .pane{flex:1 1 50%;min-width:0;overflow-y:auto;padding:1rem 1.15rem;background:var(--surface-field)}
 .pane.inputs{flex:0 0 var(--inputs-w,50%);min-width:12rem}
@@ -206,8 +204,35 @@ body.scenario.resizing *{user-select:none}
 .pane h4{margin:1rem 0 .35rem;font-size:13px}
 .pane h4 .flags{font-weight:400;color:var(--earth-red);font-size:var(--font-size-small)}
 .note{color:var(--text-secondary);font-size:var(--font-size-small)}
-.inputnav{position:sticky;top:-1rem;background:var(--surface-field);padding:.3rem 0 .4rem;margin:-.4rem 0 .4rem;border-bottom:1px solid var(--border-divider);z-index:1;font-family:var(--font-display);font-size:var(--font-size-control)}
-.inputnav a{margin-right:1rem}
+.inputnav{position:sticky;top:-1rem;background:var(--surface-field);padding:.3rem 0 .4rem;margin:-.4rem 0 .4rem;border-bottom:1px solid var(--border-divider);z-index:1;font-size:var(--font-size-small)}
+.inputnav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.inviews{display:inline-flex;flex-wrap:wrap}
+.inviews button{flex:none}
+/* side by side: each neutral input with GEETA's and the calculator's value */
+.cmpbar{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.3rem 0 .6rem}
+.cmpfilter{display:inline-flex}
+.cmpfilter button{flex:none}
+.cmpfields{font-size:var(--font-size-small);color:var(--text-secondary);display:inline-flex;gap:.3rem;align-items:center;cursor:pointer}
+details.cmpgroup{margin:0 0 1.5rem}
+details.cmpgroup>summary{cursor:pointer;font-family:var(--font-display);font-size:var(--font-size-control);color:var(--text-primary);padding:.3rem 0}
+.pane h3.cmphead{margin-top:1.5rem}
+.cmpwas{display:block;font-size:var(--font-size-fine);font-weight:400;color:var(--text-secondary)}
+.cmpcount{font-family:var(--font-body);font-size:var(--font-size-fine);color:var(--text-secondary);margin-left:.4rem}
+.cmpscroll{overflow-x:auto}
+table.cmp{margin-top:.3rem}
+table.cmp td.cmpin{width:40%}
+table.cmp .cmpv{font-variant-numeric:tabular-nums}
+table.cmp.grid .cmpv{text-align:right;white-space:nowrap}
+table.cmp.grid th.rowhdr{background:var(--fleece-white);position:static;vertical-align:middle}
+table.cmp.grid tbody+tbody tr:first-child>*{border-top:2px solid var(--border-section)}
+td.cmpwho{font-size:var(--font-size-fine);color:var(--text-secondary);white-space:nowrap}
+.cmpv.neutral{font-weight:700}
+.cmpv.none{color:var(--text-secondary);font-style:italic;background:var(--fleece-white)}
+.cmpv.untraced,.cmpv.empty{color:var(--neutral-mid-light)}
+.cmpv .fname{display:none;font-size:var(--font-size-fine);color:var(--text-secondary);font-weight:400;white-space:normal;text-align:left}
+.show-fields .cmpv .fname{display:block}
+.only-diff [data-same]{display:none}
+details.cmpmore>summary{cursor:pointer;font-size:var(--font-size-fine);color:var(--paddock-green);font-weight:400}
 details.inset{margin:0 0 1rem}
 details.inset>summary{cursor:pointer;font-family:var(--font-display);font-size:var(--font-size-section);color:var(--paddock-green);padding:.35rem .5rem;background:var(--surface-panel);border-radius:var(--radius-small)}
 ul.jt{list-style:none;margin:.15rem 0 .15rem .2rem;padding-left:.9rem;border-left:1px solid var(--border-divider);font-size:var(--font-size-small)}
@@ -346,7 +371,6 @@ const headLinks = (root: string) =>
 /** The top bar (Figma: Geeta compare, node 23:910) and the 1px rule under it. root: the path back to index.html's folder. */
 const topBar = (root: string) => `<header class="top-bar">
 <a class="brand" href="${root}index.html">
-<span class="brand__logo brand-mark" aria-hidden="true"><img class="brand-mark__circle" src="${root}assets/brand-circle.svg" width="13.2375" height="13.2375" alt=""><span class="brand-mark__bar"></span><span class="brand-mark__bar"></span><span class="brand-mark__square"></span></span>
 <span class="brand__name">geeta compare</span>
 </a>
 <img class="top-bar__org-logo" src="${root}geeta/brand/zneag-logo.png" width="81" height="25" alt="zneag">
@@ -693,11 +717,6 @@ const renderMappingPage = (test: TestModel) => {
   h.push(
     `<div class="desc">How the inputs of the ${test.pages.length} scenario${test.pages.length === 1 ? "" : "s"} reach the GEETA workbook and ${he(C)}, and the adapter's notes and decisions.</div>`,
   );
-  h.push(
-    `<dl class="legend">${[...Object.entries(RELATION_TITLE), ["ƒ", "derived: calculated from this input (and possibly others)"]]
-      .map(([k, v]) => `<dt>${he(k)}</dt><dd>${he(v)}</dd>`)
-      .join("")}</dl>`,
-  );
   h.push(`</div>`);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -744,6 +763,149 @@ const htmlResults = (rows: ResultRow[], page: ScenarioPage) => {
   return s + "</tbody></table>";
 };
 
+// --- side by side: each neutral input with what GEETA and the calculator got (from the scenario's mapping trace) ---
+
+/** One side of an input: the values it lands as (copied or converted), and the fields only derived from it. */
+type CmpSide = { state: "same" | "converted" | "derived" | "none" | "untraced"; landings: Landing[]; derived: Landing[]; note?: string };
+const cmpSide = (ls: Landing[] | undefined, note?: string): CmpSide => {
+  if (!ls) return { state: "untraced", landings: [], derived: [], note };
+  const landings = ls.filter((l) => l.relation);
+  const derived = ls.filter((l) => !l.relation);
+  const state = landings.length ? (landings.every((l) => l.relation === "=") ? "same" : "converted") : derived.length ? "derived" : "none";
+  return { state, landings, derived };
+};
+
+/** A side's cell: its distinct values (a conversion marked), the fields on hover and under "Field names". */
+const cmpCell = (s: CmpSide, who: "geeta" | "calc") => {
+  if (s.state === "untraced") return `<td class="cmpv untraced" title="${he(s.note ?? "")}">?</td>`;
+  if (s.state === "none") return who === "calc" ? `<td class="cmpv none">not used</td>` : `<td class="cmpv empty">&mdash;</td>`;
+  // Copies first, then conversions, then lookups (a changed lookup input can shift several of the other side's fields)
+  const rank = (l: Landing) => (l.relation === "=" ? 0 : l.relation === "↦" ? 2 : 1);
+  const shown = (s.landings.length ? s.landings : s.derived).slice().sort((a, b) => rank(a) - rank(b));
+  const distinct: { value: unknown; relation?: string; fields: string[] }[] = [];
+  for (const l of shown) {
+    const d = distinct.find((x) => JSON.stringify(x.value) === JSON.stringify(l.value) && x.relation === l.relation);
+    if (d) d.fields.push(l.field);
+    else distinct.push({ value: l.value, relation: l.relation, fields: [l.field] });
+  }
+  const value = (d: (typeof distinct)[number]) =>
+    `<div>${d.relation && d.relation !== "=" ? `<span class="mrel" title="${he(RELATION_TITLE[d.relation] ?? d.relation)}">${he(d.relation)}</span> ` : ""}${!d.relation ? `<span class="mrel derived" title="derived: calculated from this input (and possibly others)">ƒ</span> ` : ""}${isEmpty(d.value) ? "&mdash;" : he(formatInput(d.value))}${d.fields.map((f) => `<span class="fname">${landingField(f, who === "calc")}</span>`).join("")}</div>`;
+  const more = s.landings.length && s.derived.length ? `<span class="fname">also derived: ${s.derived.map((l) => landingField(l.field, who === "calc")).join(", ")}</span>` : "";
+  const MAX = 2;
+  const rest = distinct.length > MAX ? `<details class="cmpmore"><summary>+${distinct.length - MAX} more</summary>${distinct.slice(MAX).map(value).join("")}</details>` : "";
+  return `<td class="cmpv ${s.state}" title="${he(shown.map((l) => `${l.field} = ${formatInput(l.value)}`).join("\n"))}">${distinct.slice(0, MAX).map(value).join("")}${rest}${more}</td>`;
+};
+
+/** The neutral value, and for an input this scenario changes from the one it extends, what it was there. */
+const neutralCell = (r: { value: unknown; changed: boolean; was: unknown }) =>
+  `<td class="cmpv neutral${r.changed ? " changed-value" : ""}">${isEmpty(r.value) ? "&mdash;" : he(formatInput(r.value))}${
+    r.changed ? `<span class="cmpwas">was ${isEmpty(r.was) ? "blank" : he(formatInput(r.was))}</span>` : ""
+  }</td>`;
+const rowLabelText = (x: string) => (/^\d+$/.test(x) ? `row ${Number(x) + 1}` : x);
+
+/** The value at a neutral path (a mapping row's), or undefined. */
+const valueAt = (o: unknown, at: string[]): unknown => at.reduce((cur: any, k) => (cur && typeof cur === "object" ? cur[k] : undefined), o);
+
+type CmpRow = { label: string[]; value: unknown; geeta: CmpSide; calc: CmpSide; same: boolean; changed: boolean; was: unknown };
+
+/**
+ * One group of inputs (as the mapping page groups them). Inputs that form a grid (a class by month, say) show as one,
+ * with a line each for neutral, GEETA and the calculator; `only` keeps just those rows (a grid keeps the blocks that
+ * have one, with all its columns).
+ */
+const htmlCmpGroup = (group: string, rows: CmpRow[], only?: (r: CmpRow) => boolean) => {
+  const kept = only ? rows.filter(only) : rows;
+  if (!kept.length) return "";
+  const differs = kept.filter((r) => !r.same).length;
+  const head = `<summary>${he(group)} <span class="cmpcount">${kept.length}${differs ? ` · ${differs} not copied as is` : ""}</span></summary>`;
+  const cols = [...new Set(rows.map((r) => r.label[1]))];
+  const grid = rows.length > 1 && rows.every((r) => r.label.length === 2) && cols.length > 1 && cols.length <= 13;
+  let body: string;
+  if (grid) {
+    // One block per first label: neutral, GEETA and the calculator on three lines, the second label across
+    const entities = [...new Set(kept.map((r) => r.label[0]))];
+    const at = new Map(rows.map((r) => [`${r.label[0]}\u0000${r.label[1]}`, r]));
+    const line = (e: string, who: string, cell: (r: CmpRow) => string) =>
+      `<td class="cmpwho">${he(who)}</td>${cols.map((c) => (at.has(`${e}\u0000${c}`) ? cell(at.get(`${e}\u0000${c}`)!) : `<td class="cmpv empty"></td>`)).join("")}`;
+    body =
+      `<div class="cmpscroll"><table class="cmp grid"><thead><tr><th></th><th></th>${cols.map((c) => `<th>${he(rowLabelText(c))}</th>`).join("")}</tr></thead>` +
+      entities
+        .map((e) => {
+          const its = rows.filter((r) => r.label[0] === e);
+          return (
+            `<tbody${its.every((r) => r.same) ? " data-same" : ""}>` +
+            `<tr><th class="rowhdr" rowspan="3" scope="rowgroup">${he(rowLabelText(e))}</th>${line(e, "Neutral", neutralCell)}</tr>` +
+            `<tr>${line(e, "GEETA", (r) => cmpCell(r.geeta, "geeta"))}</tr>` +
+            `<tr>${line(e, C, (r) => cmpCell(r.calc, "calc"))}</tr></tbody>`
+          );
+        })
+        .join("") +
+      `</table></div>`;
+  } else
+    body =
+      `<table class="cmp"><thead><tr><th>Input</th><th>Neutral</th><th>GEETA</th><th>${he(C)}</th></tr></thead><tbody>` +
+      kept
+        .map(
+          (r) =>
+            `<tr${r.same ? " data-same" : ""}><td class="cmpin">${he(r.label.map(rowLabelText).join(" › ") || "(value)")}</td>${neutralCell(r)}${cmpCell(r.geeta, "geeta")}${cmpCell(r.calc, "calc")}</tr>`,
+        )
+        .join("") +
+      `</tbody></table>`;
+  return `<details class="cmpgroup" open${differs ? "" : " data-same"}>${head}${body}</details>`;
+};
+
+/**
+ * The scenario's inputs side by side: per neutral input its neutral value, the GEETA workbook value and the
+ * calculator's. A scenario that extends another lists the inputs it changes first, then all of them.
+ */
+const htmlSideBySide = (page: ScenarioPage) => {
+  const m = page.mapping;
+  if (m === undefined) return `<p class="note">No neutral format for this test, so nothing to line up: see the GEETA and ${he(C)} views.</p>`;
+  if (m === null) return `<p class="note">Not traced (npx geeta-compare mapping trace).</p>`;
+  const base = page.parentNeutral;
+  const groups = new Map<string, CmpRow[]>();
+  for (const r of m.rows) {
+    const { group, label } = mappingGroup(r.path);
+    const traced = m.calculatorTraced && !/^(every|no other)/.test(r.note ?? "");
+    const geeta = cmpSide(r.geeta);
+    const calc = traced ? cmpSide(r.calculator) : cmpSide(undefined, m.calculatorTraced ? r.note : `${C} isn't run from the neutral scenario for this test`);
+    const same = geeta.state === "same" && calc.state === "same";
+    const was = base === undefined ? undefined : valueAt(base, r.path);
+    const changed = base !== undefined && JSON.stringify(was ?? null) !== JSON.stringify(r.value ?? null);
+    groups.set(group, [...(groups.get(group) ?? []), { label, value: r.value, geeta, calc, same, changed, was }]);
+  }
+  const all = m.rows.length;
+  const differ = [...groups.values()].flat().filter((r) => !r.same).length;
+  const changes = [...groups.values()].flat().filter((r) => r.changed).length;
+  const out: string[] = [
+    `<p class="note">Each neutral input with the value GEETA's workbook input has for it and the value ${he(C)} was given, from the mapping trace. <span class="mrel">÷1000</span> a conversion, <span class="mrel derived">ƒ</span> only calculated from it, <i>not used</i>: ${he(C)} wasn't given it. Hover a value for its field.</p>`,
+    `<div class="cmpbar"><div class="cmpfilter button-group" role="group" aria-label="Show">` +
+      `<button type="button" class="is-selected" data-cmp="all" aria-pressed="true">All ${all}</button>` +
+      `<button type="button" data-cmp="diff" aria-pressed="false">Not copied as is ${differ}</button></div>` +
+      `<label class="cmpfields"><input type="checkbox"> Field names</label></div>`,
+  ];
+  if (base !== undefined) {
+    out.push(`<h3 class="cmphead">Scenario-specific inputs</h3>`);
+    out.push(
+      changes
+        ? `<p class="note">What this scenario changes from ${he(page.extends)}.</p>${[...groups].map(([g, rows]) => htmlCmpGroup(g, rows, (r) => r.changed)).join("")}`
+        : `<p class="note">No neutral input differs from ${he(page.extends)}.</p>`,
+    );
+    out.push(`<h3 class="cmphead">All inputs for this scenario</h3>`);
+  }
+  for (const [group, rows] of groups) out.push(htmlCmpGroup(group, rows));
+  if (m.adapterOnly.length)
+    out.push(
+      `<details class="cmpgroup"><summary>${he(C)} inputs no neutral input reaches <span class="cmpcount">${m.adapterOnly.length} · the adapter's defaults and constants</span></summary><table class="cmp"><tbody>${m.adapterOnly
+        .map((l) => `<tr><td>${landingField(l.field, true)}</td><td class="cmpv">${isEmpty(l.value) ? "&mdash;" : he(formatInput(l.value))}</td></tr>`)
+        .join("")}</tbody></table></details>`,
+    );
+  return out.join("");
+};
+
+/** The inputs pane's views (side by side, neutral, GEETA, calculator): one at a time, the viewer's choice remembered. */
+const INPUT_VIEWS_SCRIPT = `<script>(function(){var p=document.currentScript.parentNode,K='geeta-compare:inputs-view',sw=p.querySelector('.inviews');if(!sw)return;var vs=p.querySelectorAll('[data-inview]');function set(v){if(!p.querySelector('[data-inview="'+v+'"]'))v=vs[0].dataset.inview;vs.forEach(function(x){x.hidden=x.dataset.inview!==v});sw.querySelectorAll('button').forEach(function(b){var s=b.dataset.view===v;b.classList.toggle('is-selected',s);b.setAttribute('aria-pressed',String(s))})}var v;try{v=localStorage.getItem(K)}catch(e){}set(v||vs[0].dataset.inview);sw.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;set(b.dataset.view);try{localStorage.setItem(K,b.dataset.view)}catch(x){}});var c=p.querySelector('[data-inview="compare"]');if(!c)return;var f=c.querySelector('.cmpfilter');f&&f.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;f.querySelectorAll('button').forEach(function(x){x.classList.toggle('is-selected',x===b);x.setAttribute('aria-pressed',String(x===b))});c.classList.toggle('only-diff',b.dataset.cmp==='diff')});var k=c.querySelector('.cmpfields input');k&&k.addEventListener('change',function(){c.classList.toggle('show-fields',k.checked)})})();</script>`;
+
 const renderPage = (test: TestModel, page: ScenarioPage, prev?: { slug: string; title: string }, next?: ScenarioPage) => {
   const h: string[] = [];
   h.push(`<div class="scennav">${prev ? `<a href="${he(prev.slug)}.html">&larr; ${he(prev.title)}</a><br />` : ""}${next ? `<a href="${he(next.slug)}.html">${he(next.title)} &rarr;</a>` : ""}</div>`);
@@ -757,14 +919,24 @@ const renderPage = (test: TestModel, page: ScenarioPage, prev?: { slug: string; 
   if (page.description) h.push(`<div class="desc">${he(page.description)}</div>`);
   if (page.extends) h.push(`<span class="tag"><b>Extends:</b> ${he(page.extends)}</span>`);
   if (page.notes.length) h.push(`<div class="notes"><b>Notes:</b><ul>${page.notes.map((n) => `<li>${he(n)}</li>`).join("")}</ul></div>`);
-  h.push(`<dl class="legend">${Object.entries(COLUMNS).map(([k, v]) => `<dt>${k}</dt><dd>${he(v)}</dd>`).join("")}</dl>`);
   h.push(`</div>`);
 
   // Three views of the same scenario: neutral (methodology terms), GEETA (the workbook test input) and what the
   // adapter gave the calculator
-  const inputs: string[] = [
-    `<h2>Inputs</h2><nav class="inputnav"><a href="#in-neutral">Neutral</a><a href="#in-geeta">GEETA</a><a href="#in-calc">${he(C)}</a><a href="${MAPPING_SLUG}.html">Mapping</a></nav>`,
+  // One view at a time (the script; without it all four show, one after the other)
+  const views: [string, string][] = [
+    ["compare", "Side by side"],
+    ["neutral", "Neutral"],
+    ["geeta", "GEETA"],
+    ["calc", C],
   ];
+  const inputs: string[] = [
+    `<h2>Inputs</h2><nav class="inputnav"><div class="inviews button-group" role="group" aria-label="Inputs view">${views
+      .map(([v, label]) => `<button type="button" data-view="${v}" aria-pressed="false">${he(label)}</button>`)
+      .join("")}</div><a href="${MAPPING_SLUG}.html">Mapping</a></nav>`,
+  ];
+  inputs.push(`<div data-inview="compare" class="inview-compare">${htmlSideBySide(page)}</div>`);
+  inputs.push(`<div data-inview="neutral">`);
   inputs.push(`<details class="inset" id="in-neutral" open><summary>Neutral</summary>`);
   inputs.push(`<p class="note">The scenario in the neutral format (docs/neutral-scenarios.md): activity data in the methodology's terms, converted from the workbook test input.</p>`);
   if (page.neutral?.value !== undefined) {
@@ -775,9 +947,9 @@ const renderPage = (test: TestModel, page: ScenarioPage, prev?: { slug: string; 
         for (const [section, m] of Object.entries<any>(n.modules as Record<string, unknown>)) inputs.push(`<h3>${he(section)}</h3>${jsonTree(m, 0, 1)}`);
       else inputs.push(`<h3>${he(part[0].toUpperCase() + part.slice(1))}</h3>${jsonTree(n[part], 0, part === "inputs" ? 1 : 0)}`);
   } else inputs.push(`<p class="note">${he(page.neutral?.error ? `Not converted: ${page.neutral.error}` : "No neutral format for this test.")}</p>`);
-  inputs.push(`</details>`);
+  inputs.push(`</details></div>`);
 
-  inputs.push(`<details class="inset" id="in-geeta" open><summary>GEETA</summary>`);
+  inputs.push(`<div data-inview="geeta"><details class="inset" id="in-geeta" open><summary>GEETA</summary>`);
   inputs.push(`<p class="note">The workbook test input, fully resolved (inheritance and table merges applied), by its InputFields labels.</p>`);
   for (const g of page.inputs) {
     inputs.push(`<h3>${he(g.title)}</h3>`);
@@ -786,15 +958,16 @@ const renderPage = (test: TestModel, page: ScenarioPage, prev?: { slug: string; 
     for (const t of g.tables) inputs.push(htmlTable(t));
   }
   if (!page.inputs.length) inputs.push(`<p class="note">(no inputs)</p>`);
-  inputs.push(`</details>`);
+  inputs.push(`</details></div>`);
 
-  inputs.push(`<details class="inset" id="in-calc" open><summary>${he(C)}</summary>`);
+  inputs.push(`<div data-inview="calc"><details class="inset" id="in-calc" open><summary>${he(C)}</summary>`);
   inputs.push(
     `<p class="note">What the adapter passed to ${he(C)} after mapping, in the order it ran them (each distinct input once; the extra runs made only for numeric checks are left out). <code>{ value: x }</code> wrappers are shown as x.</p>`,
   );
   if (page.calcInputs.length) for (const c of page.calcInputs) inputs.push(`<h3>${he(c.schema)}</h3>${jsonTree(c.input, 0, 1)}`);
   else inputs.push(`<p class="note">${he(page.calc.status === "ok" ? "(no inputs captured)" : (page.calc.message ?? `No ${C} run`))}</p>`);
-  inputs.push(`</details>`);
+  inputs.push(`</details></div>`);
+  inputs.push(INPUT_VIEWS_SCRIPT);
 
   const results: string[] = ["<h2>Results</h2>"];
   if (page.calc.status !== "ok") results.push(`<p class="note"><b>${he(C)}:</b> ${he(page.calc.message)}</p>`);

@@ -10,8 +10,13 @@
 export type Value = string | number | boolean | null;
 export type Place = "site" | "inputs" | "workbook";
 
-/** How a value is written in the neutral file: as-is, a percentage string ("20%") as a 0-1 fraction, or via a lookup. */
-export type Format = { percent?: boolean; values?: Record<string, Value> };
+/**
+ * How a value is written in the neutral file: as-is, via a lookup, or (`percent`) from the percent string ("20%") the
+ * specs read (VEERG_0.0.0.3's form) in the unit GEETA now gives the input: `true` a 0-1 fraction (0.2), "per cent" a
+ * number of per cent (20, the key says "(per cent)"). "per cent number": the specs read a plain number of per cent
+ * (20) for an input GEETA now gives as a fraction (0.2). The neutral value is always GEETA's, in GEETA's unit.
+ */
+export type Format = { percent?: boolean | "per cent" | "per cent number"; values?: Record<string, Value> };
 
 /** `key` may be a path, e.g. ["Q_u", "Unmanaged deep"], to fill one dimensioned input from several workbook cells. */
 export type CellSpec = Format & { cell: string; place: Place; key: string | string[] };
@@ -68,6 +73,11 @@ export type ModuleSpec = {
   section: string;
   cells: CellSpec[];
   tables: TableSpec[];
+  /**
+   * What the fields alone can't say: `read` reshapes the neutral scenario the spec gives, `write` shapes it back before
+   * the spec writes it (e.g. src/neutral/fertiliser-rows.ts).
+   */
+  adapt?: { read: (s: NeutralScenario) => NeutralScenario; write: (s: NeutralScenario) => NeutralScenario };
 };
 
 export interface NeutralScenario {
@@ -80,9 +90,18 @@ export interface NeutralScenario {
 
 const META = new Set(["ScenarioName", "ScenarioDescription", "ScenarioNotes", "ScenarioExtends", "FollowOnTests", "__FormulaOverwritePolicy", "InputTables"]);
 
-const fromPercent = (v: unknown) =>
-  typeof v === "string" && /^-?[\d.]+\s*%$/.test(v.trim()) ? Number((parseFloat(v) / 100).toFixed(10)) : v;
-const toPercent = (v: unknown) => (typeof v === "number" ? `${Number((v * 100).toFixed(8))}%` : v);
+const isPercentString = (v: unknown): v is string => typeof v === "string" && /^-?[\d.]+\s*%$/.test(v.trim());
+const fromPercent = (v: unknown, p: Format["percent"]) => {
+  if (p === "per cent") return isPercentString(v) ? Number(parseFloat(v).toFixed(10)) : v;
+  if (p === "per cent number") return typeof v === "number" ? Number((v / 100).toFixed(10)) : v;
+  return isPercentString(v) ? Number((parseFloat(v) / 100).toFixed(10)) : v;
+};
+const toPercent = (v: unknown, p: Format["percent"]) => {
+  if (typeof v !== "number") return v;
+  if (p === "per cent") return `${Number(v.toFixed(10))}%`;
+  if (p === "per cent number") return Number((v * 100).toFixed(8));
+  return `${Number((v * 100).toFixed(8))}%`;
+};
 
 const readValue = (f: Format, v: unknown): Value => {
   if (v === undefined) return null;
@@ -90,14 +109,14 @@ const readValue = (f: Format, v: unknown): Value => {
     const hit = Object.entries(f.values).find(([fixture]) => fixture === v);
     if (hit) return hit[1];
   }
-  return (f.percent ? fromPercent(v) : v) as Value;
+  return (f.percent ? fromPercent(v, f.percent) : v) as Value;
 };
 const writeValue = (f: Format, v: unknown): Value => {
   if (f.values) {
     const hit = Object.entries(f.values).find(([, neutral]) => neutral === v);
     if (hit) return hit[0];
   }
-  return (f.percent ? toPercent(v) : v) as Value;
+  return (f.percent ? toPercent(v, f.percent) : v) as Value;
 };
 
 const place = (s: NeutralScenario, where: Place): Record<string, any> =>
@@ -242,11 +261,12 @@ export const fromVeerg = (spec: ModuleSpec, input: any, { lenient = false } = {}
     }
   }
   if (unmapped.length && !lenient) throw new Error(`${spec.test}: not in the neutral spec: ${unmapped.join(", ")}`);
-  return s;
+  return spec.adapt ? spec.adapt.read(s) : s;
 };
 
 /** Neutral scenario -> standalone fixture scenario (no ScenarioExtends). */
-export const toVeerg = (spec: ModuleSpec, s: NeutralScenario): any => {
+export const toVeerg = (spec: ModuleSpec, given: NeutralScenario): any => {
+  const s = spec.adapt ? spec.adapt.write(given) : given;
   const out: any = { ScenarioName: s.scenario.name };
   if (s.scenario.description) out.ScenarioDescription = s.scenario.description;
   if (s.scenario.notes) out.ScenarioNotes = s.scenario.notes;

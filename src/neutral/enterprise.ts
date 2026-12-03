@@ -22,16 +22,34 @@ import { SCOPE3 } from "./modules/scope3";
 import { LULUCF } from "./modules/lulucf";
 import { ENTERPRISE_PRODUCTION } from "./modules/enterprise-production";
 import { DATA_QUALITY } from "./modules/data-quality";
-import { poultryFromVeerg, poultryToVeerg } from "./poultry";
+import { PER_CLASS_TABLES, inactiveClasses, poultryFromVeerg, poultryToVeerg, unusedStage2 } from "./poultry";
 
-type Part = { section: string; from: (input: any) => any; to: (n: any) => any };
+/**
+ * `unused`: fixture fields the part writes but leaves out of its format (it writes a default back), so they stay with
+ * the leftovers as recorded. Fields are "cell" or "Table\u0000container\u0000member\u0000field".
+ */
+type Part = { section: string; from: (input: any) => any; to: (n: any) => any; unused?: (input: any) => (field: string) => boolean };
 
 const spec = (s: ModuleSpec): Part => ({ section: s.section, from: (i) => specFromVeerg(s, i, { lenient: true }), to: (n) => specToVeerg(s, n) });
 
 /** In claiming order: livestock (manure before enteric: same cells, so the manure part holds them), then the rest. */
 const PARTS: Part[] = [
   ...[MANURE_BEEF, ENTERIC_BEEF, MANURE_DAIRY, ENTERIC_DAIRY, MANURE_SHEEP, ENTERIC_SHEEP, MANURE_FEEDLOT, ENTERIC_FEEDLOT, MANURE_PIGS, ENTERIC_PIGS].map(spec),
-  { section: "4.6 Poultry", from: poultryFromVeerg, to: poultryToVeerg },
+  {
+    section: "4.6 Poultry",
+    from: poultryFromVeerg,
+    to: poultryToVeerg,
+    // A class with no birds: what the workbook holds for it (stay, diet, manure systems); and a class's stage 2 shares
+    // from a primary system it doesn't use
+    unused: (input) => {
+      const inactive = inactiveClasses(input);
+      const stage2 = unusedStage2(input);
+      return (f) => {
+        const [table, , member] = f.split("\u0000");
+        return member !== undefined && PER_CLASS_TABLES.test(table) && (inactive.has(member) || stage2(table, member));
+      };
+    },
+  },
   ...[FERTILISER, AG_RESIDUE, RICE, FUEL, ELECTRICITY, REFRIGERANTS, WASTE_SOLID, WASTEWATER, SUPPLEMENTARY_CO2, SCOPE3, LULUCF, ENTERPRISE_PRODUCTION, DATA_QUALITY].map(spec),
 ];
 
@@ -73,11 +91,13 @@ const without = (fixture: any, claimed: Set<string>) => {
 };
 
 /**
- * Tables of values the workbook calculates, which the poultry format leaves out on purpose (src/neutral/poultry.ts:
+ * Fields of values the workbook calculates, which the poultry format leaves out on purpose (src/neutral/poultry.ts:
  * Method 1 diet values and the stage 2 "Direct application" column are workbook formulas). An enterprise fixture
- * holds their values; they're kept as calculated values, not as inputs no format covers yet.
+ * holds their values; they're kept as calculated values, not as inputs no format covers yet. (The other stage 2 shares
+ * of a class with no birds are inputs, kept under `tables`.)
  */
-const FORMULA_TABLES = /^X_Table_Poultry_(Diet_Method1|Stage2MMS_[A-Za-z]+)$/;
+const calculatedField = (table: string, field: string) =>
+  table === "X_Table_Poultry_Diet_Method1" || (/^X_Table_Poultry_Stage2MMS_[A-Za-z]+$/.test(table) && field === "DirectApplication");
 
 /** Site inputs every module format keeps under `workbook`. */
 const SITE_WORKBOOK = ["farm name", "reporting entity name"];
@@ -95,8 +115,8 @@ export type EnterpriseScenario = {
   /**
    * The farm and entity names, and the fixture inputs no module format covers, as the workbook has them: `cells` by name,
    * `tables` by table name ({ Cols or Rows: { member: { field: value } } }), and `tableLayout`, each table's workbook
-   * properties (offsets, matrix type), which aren't inputs. `calculated`: tables of values the workbook calculates, which
-   * a module format leaves out on purpose (FORMULA_TABLES), in the same form as `tables`.
+   * properties (offsets, matrix type), which aren't inputs. `calculated`: the fields of values the workbook calculates,
+   * which a module format leaves out on purpose (calculatedField), in the same form as `tables`.
    */
   workbook?: Record<string, any> & {
     cells?: Record<string, unknown>;
@@ -138,7 +158,8 @@ export const enterpriseFromVeerg = (section: string) => (input: any): Enterprise
     } catch {
       continue;
     }
-    const claimed = new Set([...written].filter((f) => have.has(f)));
+    const unused = p.unused?.(remaining);
+    const claimed = new Set([...written].filter((f) => have.has(f) && !unused?.(f)));
     if (!claimed.size) continue;
     const { section: _s, scenario: _sc, site: _site, ...rest } = n;
     if (rest.workbook) {
@@ -154,13 +175,20 @@ export const enterpriseFromVeerg = (section: string) => (input: any): Enterprise
   const tableLayout: Record<string, any> = {};
   for (const t of mergeTables(remaining.InputTables)) {
     const { TableName, Cols, Rows, ...layout } = t;
-    const members = Object.fromEntries(
-      Object.entries<any>(Cols ?? Rows)
-        .filter(([, fields]) => Object.keys(fields ?? {}).length),
-    );
-    if (!Object.keys(members).length) continue;
-    (FORMULA_TABLES.test(TableName) ? calculated : tables)[TableName] = Cols ? { Cols: members } : { Rows: members };
-    if (Object.keys(layout).length) tableLayout[TableName] = layout;
+    // Calculated fields and the rest, each as a table of its own
+    const split = (calc: boolean) =>
+      Object.fromEntries(
+        Object.entries<any>(Cols ?? Rows)
+          .map(([member, fields]) => [member, Object.fromEntries(Object.entries(fields ?? {}).filter(([f]) => calculatedField(TableName, f) === calc))])
+          .filter(([, fields]) => Object.keys(fields).length),
+      );
+    let any = false;
+    for (const [into, members] of [[calculated, split(true)], [tables, split(false)]] as const) {
+      if (!Object.keys(members).length) continue;
+      into[TableName] = Cols ? { Cols: members } : { Rows: members };
+      any = true;
+    }
+    if (any && Object.keys(layout).length) tableLayout[TableName] = layout;
   }
   const has = (o: object) => Object.keys(o).length > 0;
   return {
@@ -230,7 +258,8 @@ export const enterpriseToVeerg = (s: EnterpriseScenario): any => {
   Object.assign(out, siteCells);
   Object.assign(out, s.workbook?.cells ?? {});
   out.ScenarioName = s.scenario?.name;
-  const leftover = Object.entries({ ...(s.workbook?.tables ?? {}), ...(s.workbook?.calculated ?? {}) }).map(([TableName, t]) => ({ TableName, ...(s.workbook?.tableLayout?.[TableName] ?? {}), ...t }));
+  // A table can have fields in both (mergeTables puts them together)
+  const leftover = [...Object.entries(s.workbook?.tables ?? {}), ...Object.entries(s.workbook?.calculated ?? {})].map(([TableName, t]) => ({ TableName, ...(s.workbook?.tableLayout?.[TableName] ?? {}), ...t }));
   out.InputTables = mergeTables([...tables, ...leftover]);
   return out;
 };

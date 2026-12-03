@@ -311,10 +311,28 @@ production system; in 0.0.0.5 the market-based renewable percentages and the dai
 added (0.0.0.5: the pasture yield `Y_p`, a purchase class for other livestock, and the custom Scope 3 emission factors,
 `custom emission factors: <category>`; 0.0.0.6: the dairy herd's annual milk production and lactation days in place
 of the daily amount, solids separation from dairy sump and dispersal, solid storage as a pig stage 2 system with
-separation only from lagoons, digesters and pit storage, and the contractors' fuel table in the Fuel workbook), options it renamed or corrected (e.g. `"Sprinkler irrigation"`; organic
+separation only from lagoons, digesters and pit storage, and the contractors' fuel table in the Fuel workbook; 1.2.0:
+chapter 16 in every enterprise in place of the hand-entered planting removals, the manure sold in place of the manure
+produced and the fraction sold, cotton's allocation factors in place of its income shares, the head shorn in the
+sheep's wool production, and the LULUCF clearing settings, burning tables and carbon credits; 1.2.0 removed the
+market-based renewable percentages from the enterprises and Scope 3, and the dairy Method 2 fat and protein corrected
+milk production), options it renamed or corrected (e.g. `"Sprinkler irrigation"`; organic
 fertiliser is now chosen by manure source, `"Beef cattle"`, with its N content looked up), and test values it fixed.
 A test that gains named scenarios calls its old single scenario `"Default scenario"`. An adapter that reads GEETA's test input directly, rather than through the neutral
 format, sees the release's own names.
+
+Two changes are the format's own. Every value is in the unit the release's `InputFields` gives it, with no
+conversion, and a percentage's key says "(per cent)": `FC_j` and `PC_j` (dairy milk fat and protein), `turnout rate`
+(cotton), `RPP` and `JRPP` became percentages (`FC_j (per cent)`, ...), `EE_j` and `NDF_j` (feedlot) kept their values
+as `EE_j (per cent)` and `NDF_j (per cent)`, the pasture beef `proportion of cows calving (Method 1, seasons)` became a
+fraction, and its calving rates, which are head, are `calving rate (head)`; an enterprise's production cycle dates are
+`production cycle start (date)` and `production cycle end (date)`, as the release gives them (ISO dates from
+VEERG_1.2.0, Excel date serials before). And inorganic fertiliser rows (Fertiliser, Scope 3 and the enterprises) give their
+ingredients as a list, `ingredients: [{ "fertiliser type f", "fraction of product", "FN_inorganicf (GEETA lookup)",
+"FU_f (GEETA lookup)", "basis (GEETA lookup)" }]`, in place of `ingredient <i>` and `ingredient <i> fraction of
+product`, so a calculator needs no product table of its own. A branded product row that records only the product gets
+what GEETA's product table gives for it (listed under `"from GEETA's product table"`). See
+[docs/neutral-scenarios.md](docs/neutral-scenarios.md).
 
 To compare with something other than the pinned release (another downloaded release, or a GEETA working copy), override
 it. First match wins:

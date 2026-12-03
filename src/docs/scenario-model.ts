@@ -222,6 +222,8 @@ export type ScenarioPage = {
   inputs: InputGroup[];
   /** The scenario in the neutral format (src/neutral), or why it couldn't be converted. */
   neutral?: { value?: unknown; error?: string };
+  /** The scenario it extends, in the neutral format (when it extends one and converts). */
+  parentNeutral?: unknown;
   /** How each neutral input reaches GEETA and the calculator (src/docs/mapping.ts). */
   /** undefined: the test has no neutral format; null: not traced yet (docs --trace). */
   mapping?: Mapping | null;
@@ -462,6 +464,14 @@ export const buildModel = (opts: PlanOptions = {}): TestModel[] => {
         } catch (error: any) {
           neutral = { error: String(error?.message ?? error).slice(0, 500) };
         }
+      // The scenario this one extends, in the neutral format: what the side-by-side view lists as specific to this one
+      let parentNeutral: unknown;
+      if (neutralModule && parent)
+        try {
+          parentNeutral = neutralModule.fromVeerg(select(scenarios, inputObj, parent));
+        } catch {
+          parentNeutral = undefined;
+        }
       const title = name === undefined ? (scenarios ? "(first, unnamed)" : "(no scenarios)") : formatScenarioTitle(name);
       const internal = geetaInternalOf(resultsObj, name);
       return {
@@ -475,6 +485,7 @@ export const buildModel = (opts: PlanOptions = {}): TestModel[] => {
         ...(internal.scenario ? { internal: internal.reason ?? "no reason given" } : {}),
         inputs: inputGroups(input, parent ? basis(select(scenarios, inputObj, parent)) : undefined, labels),
         neutral,
+        ...(parentNeutral !== undefined ? { parentNeutral } : {}),
         mapping: neutralModule && neutral?.value !== undefined ? scenarioMapping(neutralModule, neutral.value, calculator(), !!opts.trace, name === undefined ? key : `${key} › ${title} (${i + 1}/${shown.length})`) : undefined,
         calcInputs: calc.inputs,
         results: resultRows(expected, parentExpected, calc.results, key, name, input, internal),

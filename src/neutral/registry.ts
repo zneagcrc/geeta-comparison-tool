@@ -1,13 +1,13 @@
 // Every module with a neutral format: how to convert its fixtures. Each calculator calculates VEERG results from a
 // neutral scenario itself (Calculator.neutralResults).
-import { type ModuleSpec, fromVeerg, toVeerg } from "./engine";
+import { type ModuleSpec, fromVeerg, siteCells, toVeerg } from "./engine";
 import { ELECTRICITY, FUEL, REFRIGERANTS, SUPPLEMENTARY_CO2, WASTEWATER, WASTE_SOLID } from "./modules/batch1";
 import { AG_RESIDUE, FERTILISER, RICE } from "./modules/batch2";
 import { ENTERIC_FEEDLOT, ENTERIC_PIGS, MANURE_FEEDLOT, MANURE_PIGS } from "./modules/livestock";
 import { ENTERIC_DAIRY, MANURE_DAIRY } from "./modules/livestock";
 import { ENTERIC_BEEF, ENTERIC_SHEEP, MANURE_BEEF, MANURE_SHEEP } from "./modules/livestock";
-import { PRIMARY, SECONDARY, poultryFromVeerg, poultryToVeerg } from "./poultry";
-import { enterpriseFromVeerg, enterpriseToVeerg } from "./enterprise";
+import { PER_CLASS_TABLES, PRIMARY, SECONDARY, inactiveClasses, poultryFromVeerg, poultryToVeerg, unusedStage2 } from "./poultry";
+import { type EnterpriseScenario, enterpriseFromVeerg, enterpriseToVeerg } from "./enterprise";
 import { SCOPE3 } from "./modules/scope3";
 import { LULUCF } from "./modules/lulucf";
 import { fieldToSpec, fromSpec as specToRelease, toSpec as releaseToSpec } from "./geeta-format";
@@ -42,13 +42,8 @@ const poultry: NeutralModule = {
     const [tableName, col, field] = f.split(".");
     if (tableName === "X_Table_Poultry_Diet_Method1") return true;
     if (/^X_Table_Poultry_Stage2MMS_[A-Za-z]+$/.test(tableName ?? "") && field === "DirectApplication") return true;
-    const movement = input.InputTables.find((t: any) => t.TableName === "X_Table_Poultry_Movement")?.Cols ?? {};
-    const inactive = new Set(Object.keys(movement).filter((c) => !(Number(movement[c]?.Head) > 0)));
-    if (/^X_Table_Poultry_(Movement|Diet_Method2|Stage1MMS|Stage2MMS_[A-Za-z]+)$/.test(tableName ?? "") && inactive.has(col)) return true;
-    const m1 = tableName?.match(/^X_Table_Poultry_Stage2MMS_([A-Za-z]+)$/)?.[1];
-    const usesPrimary = (c: string, m: string) =>
-      Number.parseFloat(input.InputTables.find((t: any) => t.TableName === "X_Table_Poultry_Stage1MMS")?.Cols?.[c]?.[m] ?? "0") > 0;
-    if (m1 && !usesPrimary(col, m1)) return true;
+    if (PER_CLASS_TABLES.test(tableName ?? "") && inactiveClasses(input).has(col)) return true;
+    if (tableName && col && unusedStage2(input)(tableName, col)) return true;
     const route = tableName?.match(/^X_Table_Poultry_Stage2MMS_([A-Za-z]+)_Destinations$/)?.[1];
     const usedRoutes = new Set(
       Object.entries(neutral.workbook?.["manure destinations"] ?? {}).flatMap(([p, row]) =>
@@ -106,14 +101,51 @@ const SPEC_MODULES: NeutralModule[] = [
       ["CroppingCotton", "Cotton"],
       ["EnvironmentalPlantings", "Environmental plantings"],
     ] as const
-  ).map(([name, label]): NeutralModule => ({
-    test: `Enterprises.${name}`,
-    section: `Enterprise: ${label}`,
-    folder: `enterprise-${name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase()}`,
-    fromVeerg: enterpriseFromVeerg(`Enterprise: ${label}`),
-    toVeerg: enterpriseToVeerg,
-  })),
+  ).map(([name, label]): NeutralModule => {
+    const test = `Enterprises.${name}`;
+    const read = enterpriseFromVeerg(`Enterprise: ${label}`);
+    return {
+      test,
+      section: `Enterprise: ${label}`,
+      folder: `enterprise-${name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase()}`,
+      fromVeerg: (input) => leftovers(read(input), test, input.X_Cell_Site_StartDate, specToRelease),
+      toVeerg: (s) => enterpriseToVeerg(leftovers(s, test, siteCells(s).X_Cell_Site_StartDate, releaseToSpec)),
+    };
+  }),
 ];
+
+/**
+ * The inputs no format covers (an enterprise file's `workbook` cells and tables) as the release has them, not in the
+ * form the specs read (VEERG_0.0.0.3's names and percent strings): `translate` turns them one way or the other.
+ */
+function leftovers(s: EnterpriseScenario, test: string, startDate: unknown, translate: (test: string, fixture: any) => any): EnterpriseScenario {
+  const wb = s.workbook;
+  if (!wb || !(wb.cells || wb.tables || wb.calculated)) return s;
+  const asFixture = (tables: Record<string, any> = {}, cells: Record<string, unknown> = {}) =>
+    translate(test, {
+      ...(startDate !== undefined ? { X_Cell_Site_StartDate: startDate } : {}),
+      ...cells,
+      InputTables: Object.entries(tables).map(([TableName, t]) => ({ TableName, ...(wb.tableLayout?.[TableName] ?? {}), ...t })),
+    });
+  const layout: Record<string, any> = {};
+  const back = (fixture: any) => {
+    const out: Record<string, any> = {};
+    for (const { TableName, Cols, Rows, ...rest } of fixture.InputTables ?? []) {
+      out[TableName] = Cols ? { Cols } : { Rows };
+      if (Object.keys(rest).length) layout[TableName] = rest;
+    }
+    return out;
+  };
+  const main = asFixture(wb.tables, wb.cells);
+  const { InputTables: _t, X_Cell_Site_StartDate: _d, ...cells } = main;
+  if (wb.cells && "X_Cell_Site_StartDate" in wb.cells) cells.X_Cell_Site_StartDate = main.X_Cell_Site_StartDate;
+  const workbook = { ...wb };
+  if (wb.cells) workbook.cells = cells;
+  if (wb.tables) workbook.tables = back(main);
+  if (wb.calculated) workbook.calculated = back(asFixture(wb.calculated));
+  if (wb.tableLayout) workbook.tableLayout = layout;
+  return { ...s, workbook };
+}
 
 export const MODULES: NeutralModule[] = SPEC_MODULES.map(inReleaseFormat);
 

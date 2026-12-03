@@ -3,7 +3,7 @@
 // and 4 subscript tables write them (30 Sep 2026); feedlot groups as Appendix A Table A.1.1.3 names the feedlot types.
 // Method 1 default tables that the workbook fills in from Appendix A go in the `workbook` block; the manure
 // destinations (sold / fertiliser for own farm / direct application to soil) behind PF are activity data, in `inputs`.
-// GEETA's working files after VEERG_0.0.0.6 replace the destination tables with one input, the fraction of manure
+// VEERG_0.0.0.7 and later replace the destination tables with one input, the fraction of manure
 // removed from the system (PF = 1 - it), kept as recorded: `removedFraction` below. A scenario has one or the other.
 import { type CellSpec, type ColTableSpec, type FieldSpec, type ModuleSpec, SITE_CELLS } from "../engine";
 
@@ -45,8 +45,8 @@ const FEEDLOT_GROUPS = { Domestic: "Domestic", MidFed: "Mid-fed", LongFed: "Long
 
 const FEEDLOT_DIET: FieldSpec[] = [
   { field: "FeedIntake", key: "I_j" },
-  { field: "EtherExtract", key: "EE_j" },
-  { field: "NDF", key: "NDF_j" },
+  { field: "EtherExtract", key: "EE_j (per cent)" },
+  { field: "NDF", key: "NDF_j (per cent)" },
   { field: "DryMatterDigestibility", key: "DMD_j" },
   { field: "CrudeProtein", key: "CP_j" },
   { field: "NRetention", key: "NR_j" },
@@ -236,8 +236,8 @@ const DAIRY_HERD_TABLES: ColTableSpec[] = [
     { field: "CrudeProtein", key: "CP_j" },
   ]),
   cols("X_Table_Dairy_MilkSolidAttributes", { Method1: "Method 1", Method2: "Method 2" }, [
-    { field: "FatContent", key: "FC_j", percent: true },
-    { field: "ProteinContent", key: "PC_j", percent: true },
+    { field: "FatContent", key: "FC_j (per cent)", percent: "per cent" },
+    { field: "ProteinContent", key: "PC_j (per cent)", percent: "per cent" },
   ]),
 ];
 
@@ -369,7 +369,8 @@ const BEEF_TABLES: ColTableSpec[] = [
   defaults("X_Table_PastureBeef_CrudeProtein_Method1", BEEF_CLASSES, "CP_jkl", COLS),
   periods("X_Table_PastureBeef_CrudeProtein_Method2", BEEF_CLASSES, `CP_jkl${M2}`, COLS),
   {
-    // Seasons as rows: the share of cows calving in each season (whole per cent) and whether it is a calving season
+    // Seasons as rows: the share of cows calving in each season (a fraction; VEERG_0.0.0.3 took whole per cent) and
+    // whether it is a calving season
     kind: "cols",
     table: "X_Table_PastureBeef_ProportionCowsCalving_Method1",
     place: "inputs",
@@ -382,9 +383,10 @@ const BEEF_TABLES: ColTableSpec[] = [
       { field: "SeasonAfterCalving", key: `season after calving${M1}`, place: "workbook" },
       ...(["Cows1To2Years", "Cows2To3Years", "CowsOver3Years"] as const).map((c) => ({
         field: c,
-        key: `proportion of cows calving (per cent)${M1}`,
+        key: `proportion of cows calving${M1}`,
         sub: [BEEF_CLASSES[c]],
         swap: true,
+        percent: "per cent number" as const,
       })),
     ],
   },
@@ -402,7 +404,7 @@ const BEEF_TABLES: ColTableSpec[] = [
       { field: "SeasonAfterCalving", key: `calving rates: season after calving${M1}`, place: "workbook" },
       ...(["BullsUnder1Year", "CowsUnder1Year", "SteersUnder1Year"] as const).map((c) => ({
         field: c,
-        key: `calving rate (per cent)${M1}`,
+        key: `calving rate (head)${M1}`,
         sub: [BEEF_CLASSES[c]],
         swap: true,
       })),
@@ -440,7 +442,7 @@ const BEEF_TABLES: ColTableSpec[] = [
     members: "as-is",
     fields: (["BullsUnder1Year", "CowsUnder1Year", "SteersUnder1Year"] as const).map((c) => ({
       field: c,
-      key: `calving rate (per cent)${M2}`,
+      key: `calving rate (head)${M2}`,
       sub: [BEEF_CLASSES[c]],
       swap: true,
     })),
@@ -529,6 +531,8 @@ const SHEEP_TABLES: ColTableSpec[] = [
     [
       { field: "AverageGreasyWoolProductionPerHead", key: "GW_k" },
       { field: "AverageCleanWoolYield", key: "Y_k" },
+      // After VEERG_0.0.0.7; no equation input (the enterprise's wool production uses it)
+      { field: "HeadShorn", key: "head shorn" },
     ],
     SHEEP_PROPS,
   ),
