@@ -341,6 +341,22 @@ tr.geeta-internal>td{background:var(--surface-panel)}
 td.not-compared{color:var(--neutral-mid-light)}
 .sidebar .meta .tag.internal{background:var(--fleece-white);padding:.3rem .45rem;border-radius:3px}
 section.internal-issues{margin-top:1.2rem}
+/* --- summary for the calculator provider --- */
+.dashboard .summary-link{margin:0 0 .8rem}
+.dashboard .summary-link a{font-weight:700}
+body.summary .crumbs{margin-bottom:.6rem;font-size:var(--font-size-small);color:var(--text-secondary)}
+body.summary .sum-overview{max-width:60rem}
+body.summary .sum-kind h2 small{font-family:var(--font-body)}
+body.summary .sum-kind>.note{margin:.2rem 0 .6rem;max-width:60rem}
+body.summary ol.sum-items{list-style:none;padding:0;margin:0}
+body.summary li.sum-item{margin:0 0 .8rem;padding:.6rem .8rem;background:var(--surface-field);border:1px solid var(--border-divider);border-radius:var(--radius-field);max-width:60rem}
+body.summary li.sum-item h3{font-size:var(--font-size-section);margin:0 0 .2rem}
+body.summary .sum-ref{color:var(--status-error);font-family:var(--font-body);font-weight:700;margin-right:.2rem}
+body.summary .sum-meta{font-size:var(--font-size-small);color:var(--text-secondary)}
+body.summary .sum-meta .n{font-size:var(--font-size-fine)}
+body.summary .sum-note{margin:.35rem 0 0;line-height:1.5}
+body.summary .sum-provisional{margin:.35rem 0 0;font-size:var(--font-size-small);color:var(--earth-red)}
+body.summary .sum-rest li{color:var(--text-secondary)}
 body.index h2.all{font-size:var(--font-size-heading-2);border-bottom:1px solid var(--border-section)}
 .desc{color:var(--text-secondary);font-style:italic}
 .base{color:var(--earth-red);font-size:var(--font-size-small);font-weight:700;margin-right:.3rem}
@@ -1021,23 +1037,72 @@ const findingTitles = (): Map<string, string> => {
   return titles;
 };
 
-/** Index dashboard: totals, then each issue where the calculator differs from GEETA, with the scenarios it affects. */
-const htmlDashboard = () => {
-  const covered = models.filter((t) => t.pages.some((p) => p.calc.status === "ok"));
-  const notCovered = models.filter((t) => !t.missing && t.pages.length && t.pages.every((p) => p.calc.status === "none"));
-  const errors = models.flatMap((t) => t.pages.filter((p) => p.calc.status === "error").map((p) => ({ test: t, page: p })));
-  const failing = covered
+/** Tests the calculator ran at least one scenario of. */
+const coveredTests = () => models.filter((t) => t.pages.some((p) => p.calc.status === "ok"));
+/** Tests with no adapter at all. */
+const notCoveredTests = () => models.filter((t) => !t.missing && t.pages.length && t.pages.every((p) => p.calc.status === "none"));
+
+/** Differing results by test and scenario: the main results, or the GEETA-internal ones (counted separately). */
+type DifferingGroup = { test: TestModel; pages: { page: ScenarioPage; differing: ResultRow[] }[] };
+const differingGroups = (internal = false): DifferingGroup[] =>
+  coveredTests()
     .map((t) => ({
       test: t,
       pages: t.pages
         .filter((p) => p.calc.status === "ok")
-        // (GEETA-internal results are counted separately, below)
-        .map((p) => ({ page: p, differing: p.results.filter((r) => r.calcDiffers && !r.internal) }))
+        .map((p) => ({ page: p, differing: p.results.filter((r) => r.calcDiffers && !!r.internal === internal) }))
         .filter((x) => x.differing.length),
     }))
     .filter((x) => x.pages.length);
 
-  const totals = covered.reduce(
+/**
+ * One issue: a section of the findings document (every explanation record that names it, whichever test or scenario
+ * it was written for), a record with no section, or the unexplained differences. Marked checked (any result has a
+ * numeric check), failed (any check fails) and outdated (any result's evidence changed since).
+ */
+type Issue = {
+  section?: string;
+  /** Its explanations, each with the results and tests it accounts for */
+  records: { d: NonNullable<ResultRow["record"]>; results: number; tests: Set<string> }[];
+  checked: boolean;
+  failed: boolean;
+  outdated: boolean;
+  results: number;
+  tests: Map<TestModel, Map<ScenarioPage, number>>;
+};
+
+/** The issues behind a set of differing results: unexplained first, then the issues behind the most results. */
+const collectIssues = (groups: DifferingGroup[]): Issue[] => {
+  const issues = new Map<string, Issue>();
+  for (const { test, pages } of groups)
+    for (const { page, differing } of pages)
+      for (const r of differing) {
+        const key = !r.record ? "unexplained" : r.record.section ? `section ${r.record.section}` : `record ${r.record.id}`;
+        const issue: Issue = issues.get(key) ?? { section: r.record?.section, records: [], checked: false, failed: false, outdated: false, results: 0, tests: new Map() };
+        if (r.record) {
+          let rec = issue.records.find((x) => x.d.id === r.record!.id);
+          if (!rec) issue.records.push((rec = { d: r.record, results: 0, tests: new Set() }));
+          rec.results++;
+          rec.tests.add(test.id);
+        }
+        if (r.review && r.review !== "current") issue.outdated = true;
+        if (r.check) issue.checked = true;
+        if (r.check && !r.check.ok) issue.failed = true;
+        issue.results++;
+        const scenarios = issue.tests.get(test) ?? new Map<ScenarioPage, number>();
+        scenarios.set(page, (scenarios.get(page) ?? 0) + 1);
+        issue.tests.set(test, scenarios);
+        issues.set(key, issue);
+      }
+  return [...issues.values()].sort((a, b) => Number(a.records.length > 0) - Number(b.records.length > 0) || b.results - a.results);
+};
+
+/** An issue's explanations, the one behind the most results first. */
+const recordsByWeight = (issue: Issue) => [...issue.records].sort((a, b) => b.results - a.results || b.d.note.length - a.d.note.length);
+
+/** Totals of the main results over the tests the calculator covers. */
+const mainTotals = () =>
+  coveredTests().reduce(
     (acc, t) => {
       const c = calcCount(t.pages);
       return {
@@ -1051,12 +1116,28 @@ const htmlDashboard = () => {
     },
     { match: 0, total: 0, unexplained: 0, verified: 0, suspect: 0, outdated: 0 },
   );
+
+/** The index line saying what the docs were generated from (and any filter). */
+const generatedFrom = () =>
+  `Generated ${generated} from ${he(geetaLabel())}.${prefix ? ` <b>Filtered</b> to scenarios starting ${he(prefix)}.` : ""}${defaultOnly() && !prefix ? " <b>Default scenarios only</b>: each test's first scenario (--default-only or runDefaultScenariosOnly); run docs without it for every scenario." : ""}`;
+
+/** Index dashboard: totals, then each issue where the calculator differs from GEETA, with the scenarios it affects. */
+const htmlDashboard = () => {
+  const covered = coveredTests();
+  const notCovered = notCoveredTests();
+  const errors = models.flatMap((t) => t.pages.filter((p) => p.calc.status === "error").map((p) => ({ test: t, page: p })));
+  // (GEETA-internal results are counted separately, below)
+  const failing = differingGroups();
+
+  const totals = mainTotals();
   const scenarios = covered.reduce((n, t) => n + t.pages.filter((p) => p.calc.status === "ok" && !p.internal).length, 0);
   const failingScenarios = failing.reduce((n, f) => n + f.pages.length, 0);
 
   const tile = (value: string, label: string, off = false) => `<div class="tile${off ? " off" : ""}"><b>${value}</b><span>${label}</span></div>`;
   const anyInternal = covered.some((t) => t.pages.some((p) => p.calc.status === "ok" && p.results.some((r) => r.internal)));
-  const out: string[] = [`<section class="dashboard"><h2>Dashboard</h2>${anyInternal ? internalSwitch() : ""}<div class="tiles">`];
+  const out: string[] = [
+    `<section class="dashboard"><h2>Dashboard</h2><p class="summary-link"><a href="${SUMMARY_SLUG}.html">Summary for ${he(C)}</a>: what to change in ${he(C)}, and the GEETA errors behind its differences, without the detail below.</p>${anyInternal ? internalSwitch() : ""}<div class="tiles">`,
+  ];
   out.push(tile(`${covered.length - failing.length}/${covered.length}`, "tests fully matching", failing.length > 0));
   out.push(tile(`${scenarios - failingScenarios}/${scenarios}`, "scenarios fully matching", failingScenarios > 0));
   out.push(tile(`${totals.match}/${totals.total}`, "results matching", totals.match < totals.total));
@@ -1066,45 +1147,11 @@ const htmlDashboard = () => {
   out.push(tile(String(totals.outdated), "explanations stale or unreviewed (evidence changed)", totals.outdated > 0));
   out.push(`</div>`);
 
-  const issueTable = (groups: typeof failing, heading: string): string[] => {
+  const issueTable = (groups: DifferingGroup[], heading: string): string[] => {
     const out: string[] = [];
-    // One row per issue: a section of the findings document (every explanation record that names it, whichever
-    // test or scenario it was written for), a record with no section, or the unexplained differences. Each issue is
-    // listed once with the scenarios it accounts for. Marked ✓ (every check passes), ✗ (any check fails) or – (no
-    // check), and stale when any of its results' evidence changed.
-    type Issue = {
-      section?: string;
-      /** Its explanations, each with the results and tests it accounts for */
-      records: { d: NonNullable<ResultRow["record"]>; results: number; tests: Set<string> }[];
-      checked: boolean;
-      failed: boolean;
-      outdated: boolean;
-      results: number;
-      tests: Map<TestModel, Map<ScenarioPage, number>>;
-    };
-    const issues = new Map<string, Issue>();
-    for (const { test, pages } of groups)
-      for (const { page, differing } of pages)
-        for (const r of differing) {
-          const key = !r.record ? "unexplained" : r.record.section ? `section ${r.record.section}` : `record ${r.record.id}`;
-          const issue: Issue = issues.get(key) ?? { section: r.record?.section, records: [], checked: false, failed: false, outdated: false, results: 0, tests: new Map() };
-          if (r.record) {
-            let rec = issue.records.find((x) => x.d.id === r.record!.id);
-            if (!rec) issue.records.push((rec = { d: r.record, results: 0, tests: new Set() }));
-            rec.results++;
-            rec.tests.add(test.id);
-          }
-          if (r.review && r.review !== "current") issue.outdated = true;
-          if (r.check) issue.checked = true;
-          if (r.check && !r.check.ok) issue.failed = true;
-          issue.results++;
-          const scenarios = issue.tests.get(test) ?? new Map<ScenarioPage, number>();
-          scenarios.set(page, (scenarios.get(page) ?? 0) + 1);
-          issue.tests.set(test, scenarios);
-          issues.set(key, issue);
-        }
-    // Unexplained first, then the issues behind the most results
-    const ordered = [...issues.values()].sort((a, b) => Number(a.records.length > 0) - Number(b.records.length > 0) || b.results - a.results);
+    // One row per issue (collectIssues), listed once with the scenarios it accounts for. Marked ✓ (every check
+    // passes), ✗ (any check fails) or – (no check), and stale when any of its results' evidence changed.
+    const ordered = collectIssues(groups);
     const titles = findingTitles();
 
     const scenarioList = (tests: Issue["tests"]) =>
@@ -1135,7 +1182,7 @@ const htmlDashboard = () => {
         const stale = outdated ? `<span class="mark stale">stale</span>` : "";
         const types = [...new Set(records.map((x) => x.d.type))].join(", ");
         // The explanations, the one behind the most results first and open; the others collapsed
-        const sorted = [...records].sort((a, b) => b.results - a.results || b.d.note.length - a.d.note.length);
+        const sorted = recordsByWeight(issue);
         const title = section && titles.get(section);
         const explanations = sorted
           .map(({ d, results, tests }, i) => {
@@ -1202,6 +1249,222 @@ const htmlDashboard = () => {
   return out.join("\n");
 };
 
+// --- Summary for the calculator provider --------------------------------------------
+// The dashboard's issues, without the evidence: what to change in the calculator, then the GEETA errors behind its
+// differences, then the rest. Something to send the provider; the dashboard and the scenario pages hold the detail.
+
+const SUMMARY_SLUG = "summary";
+
+/** A kind of issue on the summary page, by the explanation types it takes. */
+type SummaryKind = { id: string; heading: string; intro: string; types: string[]; /** In the overview: one, several */ count: [string, string] };
+const summaryKinds = (): SummaryKind[] => [
+  {
+    id: "defects",
+    count: ["defect", "defects"],
+    heading: `Defects in ${C}`,
+    intro: `${C} calculates these differently from VEERG with the same inputs. They need a change in ${C}.`,
+    types: [`${C} defect`],
+  },
+  {
+    id: "gaps",
+    count: ["coverage gap", "coverage gaps"],
+    heading: `Coverage gaps in ${C}`,
+    intro: `GEETA takes an input or gives a result that ${C} doesn't have. Add it, or tell us that it is out of scope for ${C}.`,
+    types: [`${C} coverage gap`],
+  },
+  {
+    id: "alignment",
+    count: ["method, data or constant difference", "method, data or constant differences"],
+    heading: "Method, data and constants",
+    intro: `${C} follows a different method, data version or constant from GEETA. Align ${C} with GEETA, or tell us why it differs.`,
+    types: ["Method difference", "Data version", "Constant convention"],
+  },
+  {
+    id: "geeta",
+    count: ["GEETA error", "GEETA errors"],
+    heading: "GEETA errors",
+    intro: `GEETA's workbook gets these wrong, and they are to be fixed in GEETA, not in ${C}. ${C}'s results for them are expected to differ until then.`,
+    types: ["Workbook defect"],
+  },
+  {
+    id: "other",
+    count: ["other difference", "other differences"],
+    heading: "Other differences",
+    intro: `Neither a change to ${C} nor a GEETA error on its own: a test scenario that needs correcting, inputs the two read differently, and the like. For information.`,
+    types: ["Other"],
+  },
+];
+/** Differences in the comparison's own adapter: not the provider's to act on, so only counted. */
+const ADAPTER_DEFECT = "Adapter defect";
+
+type SummaryItem = {
+  issue: Issue;
+  /** The findings section number, or the record id */
+  ref: string;
+  title?: string;
+  /** The explanation behind the most results */
+  note: string;
+  type: string;
+  /** Its explanation fails its check, or the evidence changed since it was written */
+  provisional: boolean;
+};
+
+const summaryModel = () => {
+  const issues = collectIssues(differingGroups());
+  const titles = findingTitles();
+  const kinds = summaryKinds();
+  const items = new Map<string, SummaryItem[]>(kinds.map((k) => [k.id, []]));
+  let adapter = { issues: 0, results: 0 };
+  for (const issue of issues) {
+    if (!issue.records.length) continue;
+    // An issue whose explanations differ in type goes by the type behind most of its results
+    const weight = new Map<string, number>();
+    for (const r of issue.records) weight.set(r.d.type, (weight.get(r.d.type) ?? 0) + r.results);
+    const type = [...weight].sort((a, b) => b[1] - a[1])[0][0];
+    if (type === ADAPTER_DEFECT) {
+      adapter = { issues: adapter.issues + 1, results: adapter.results + issue.results };
+      continue;
+    }
+    const main = recordsByWeight(issue)[0].d;
+    const kind = kinds.find((k) => k.types.includes(type)) ?? kinds.find((k) => k.id === "other")!;
+    items.get(kind.id)!.push({
+      issue,
+      ref: issue.section ?? main.id,
+      title: issue.section ? titles.get(issue.section) : undefined,
+      note: main.note,
+      type,
+      provisional: issue.failed || issue.outdated,
+    });
+  }
+  const unexplained = issues.find((i) => !i.records.length);
+  const covered = coveredTests();
+  const scenarios = covered.reduce((n, t) => n + t.pages.filter((p) => p.calc.status === "ok" && !p.internal).length, 0);
+  return { kinds, items, adapter, unexplained, totals: mainTotals(), tests: covered.length, scenarios, notCovered: notCoveredTests() };
+};
+
+/** The type goes beside an issue whose findings title doesn't already name it. */
+const typeShown = (it: SummaryItem) => !!it.title && !it.title.toLowerCase().includes(it.type.toLowerCase());
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const issueScenarios = (issue: Issue) => [...issue.tests.values()].reduce((n, s) => n + s.size, 0);
+const percent = (part: number, whole: number) => (whole ? `${Math.floor((1000 * part) / whole) / 10}%` : "–");
+
+const PROVISIONAL = "Provisional: this explanation is being checked again, as its numeric check fails or the results changed since it was written.";
+
+const renderSummaryPage = () => {
+  const s = summaryModel();
+  const h: string[] = [`<div class="crumbs"><a href="index.html">index</a> &rsaquo; Summary</div>`];
+  h.push(`<h1>Aligning ${he(C)} with GEETA</h1>`);
+  h.push(`<div class="sub">${he(C)}${version ? ` ${he(version)}` : ""} compared with GEETA. ${generatedFrom()}</div>`);
+
+  const counts = s.kinds.map((k) => ({ k, n: s.items.get(k.id)!.length })).filter((x) => x.n);
+  const toChange = s.kinds.filter((k) => ["defects", "gaps", "alignment"].includes(k.id)).reduce((n, k) => n + s.items.get(k.id)!.length, 0);
+  h.push(`<section class="sum-overview">`);
+  h.push(
+    `<p>${he(C)} matches GEETA in <b>${s.totals.match} of ${s.totals.total}</b> results (${percent(s.totals.match, s.totals.total)}), over ${plural(s.scenarios, "scenario")} in ${plural(s.tests, "test")}. ` +
+      (counts.length
+        ? `The differences come down to ${plural(counts.reduce((n, x) => n + x.n, 0), "issue")}: ${counts.map(({ k, n }) => `<a href="#${k.id}">${n} ${he(k.count[n === 1 ? 0 : 1])}</a>`).join(", ")}.`
+        : `Every difference is ${s.unexplained ? "still being investigated" : "accounted for"}.`) +
+      `</p>`,
+  );
+  if (toChange) h.push(`<p><b>${plural(toChange, "issue")}</b> need${toChange === 1 ? "s" : ""} a change or an answer from you (the first three sections).</p>`);
+  h.push(`</section>`);
+
+  for (const k of s.kinds) {
+    const items = s.items.get(k.id)!;
+    if (!items.length) continue;
+    h.push(`<section class="sum-kind" id="${k.id}"><h2>${he(k.heading)} <small>(${items.length})</small></h2><p class="note">${he(k.intro)}</p><ol class="sum-items">`);
+    for (const it of items) {
+      const tests = [...it.issue.tests]
+        .map(([test, scenarios]) => {
+          const [first] = scenarios.keys();
+          return `<a href="${he(test.id)}/${he(first.slug)}.html">${he(test.id)}</a>${scenarios.size > 1 ? ` <span class="n">(${scenarios.size} scenarios)</span>` : ""}`;
+        })
+        .join(", ");
+      const n = issueScenarios(it.issue);
+      h.push(
+        `<li class="sum-item"><h3><span class="sum-ref">#${he(it.ref)}</span> ${he(it.title ?? it.type)}</h3>` +
+          `<div class="sum-meta">${typeShown(it) ? `${he(it.type)} &middot; ` : ""}${plural(it.issue.results, "result")} in ${plural(n, "scenario")}: ${tests}</div>` +
+          `<p class="sum-note">${he(it.note)}</p>` +
+          (it.provisional ? `<p class="sum-provisional">${he(PROVISIONAL)}</p>` : "") +
+          `</li>`,
+      );
+    }
+    h.push(`</ol></section>`);
+  }
+
+  const rest: string[] = [];
+  if (s.unexplained)
+    rest.push(`${plural(s.unexplained.results, "differing result")} in ${plural(issueScenarios(s.unexplained), "scenario")} are still being investigated and aren't listed above.`);
+  if (s.adapter.results)
+    rest.push(`${plural(s.adapter.results, "differing result")} come from the comparison's own input mapping (${plural(s.adapter.issues, "issue")}), which we are fixing; they need nothing from you.`);
+  if (s.notCovered.length) rest.push(`Not compared yet: ${s.notCovered.map((t) => he(t.id)).join(", ")}.`);
+  rest.push(`The <a href="index.html">dashboard</a> lists every differing result, and each scenario's page has its inputs and results side by side.`);
+  h.push(`<section class="sum-rest"><h2>Also</h2><ul>${rest.map((r) => `<li>${r}</li>`).join("")}</ul></section>`);
+
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aligning ${he(C)} with GEETA</title>
+${headLinks("")}
+</head><body class="index summary">
+${topBar("")}
+<main class="page"><div class="container-content">
+${h.join("\n")}
+</div></main>
+</body></html>
+`;
+};
+
+/** The same summary as Markdown, to paste into an email or an issue. */
+const writeMarkdownSummary = (file: string) => {
+  const s = summaryModel();
+  const out: string[] = [];
+  const w = (line = "") => out.push(line);
+  w(`# Aligning ${C} with GEETA`);
+  w();
+  w(`${C}${version ? ` ${version}` : ""} compared with GEETA. Generated ${generated} from ${geetaLabel()}.${prefix ? ` Filtered to scenarios starting ${prefix}.` : ""}${defaultOnly() && !prefix ? " Default scenarios only." : ""}`);
+  w();
+  const counts = s.kinds.map((k) => ({ k, n: s.items.get(k.id)!.length })).filter((x) => x.n);
+  w(
+    `${C} matches GEETA in **${s.totals.match} of ${s.totals.total}** results (${percent(s.totals.match, s.totals.total)}), over ${plural(s.scenarios, "scenario")} in ${plural(s.tests, "test")}.` +
+      (counts.length ? ` The differences come down to ${plural(counts.reduce((n, x) => n + x.n, 0), "issue")}: ${counts.map(({ k, n }) => `${n} ${k.count[n === 1 ? 0 : 1]}`).join(", ")}.` : ""),
+  );
+  for (const k of s.kinds) {
+    const items = s.items.get(k.id)!;
+    if (!items.length) continue;
+    w();
+    w(`## ${k.heading} (${items.length})`);
+    w();
+    w(`_${k.intro}_`);
+    for (const it of items) {
+      const tests = [...it.issue.tests].map(([test, scenarios]) => `${test.id}${scenarios.size > 1 ? ` (${scenarios.size} scenarios)` : ""}`).join(", ");
+      w();
+      w(`### #${it.ref} ${it.title ?? it.type}`);
+      w();
+      w(`${typeShown(it) ? `${it.type} · ` : ""}${plural(it.issue.results, "result")} in ${plural(issueScenarios(it.issue), "scenario")}: ${tests}`);
+      w();
+      w(it.note);
+      if (it.provisional) w(`\n_${PROVISIONAL}_`);
+    }
+  }
+  const rest: string[] = [];
+  if (s.unexplained)
+    rest.push(`${plural(s.unexplained.results, "differing result")} in ${plural(issueScenarios(s.unexplained), "scenario")} are still being investigated and aren't listed above.`);
+  if (s.adapter.results)
+    rest.push(`${plural(s.adapter.results, "differing result")} come from the comparison's own input mapping (${plural(s.adapter.issues, "issue")}), which we are fixing; they need nothing from you.`);
+  if (s.notCovered.length) rest.push(`Not compared yet: ${s.notCovered.map((t) => t.id).join(", ")}.`);
+  if (rest.length) {
+    w();
+    w("## Also");
+    w();
+    for (const r of rest) w(`- ${r}`);
+  }
+  w();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, out.join("\n"));
+  console.log(`Wrote ${file}`);
+};
+
 const writeHtml = (dir: string) => {
   // Wipe old output, except custom.css (the user's own overrides, loaded after styles.css)
   if (fs.existsSync(dir))
@@ -1258,6 +1521,7 @@ ${INTERNAL_SCRIPT}
 </body></html>
 `,
   );
+  fs.writeFileSync(path.join(dir, `${SUMMARY_SLUG}.html`), renderSummaryPage());
   fs.writeFileSync(path.join(dir, "styles.css"), STYLESHEET);
   // The design system as the pages link it (geeta/geeta.css with its fonts, icons and brand images), and this
   // tool's own assets; both relative, so the pages still open straight from disk
@@ -1420,6 +1684,10 @@ const writeMarkdown = (file: string) => {
 };
 
 if (htmlDir) writeHtml(path.resolve(htmlDir));
-if (mdFile) writeMarkdown(path.resolve(mdFile));
+if (mdFile) {
+  writeMarkdown(path.resolve(mdFile));
+  // The provider summary beside it (summary.html as Markdown)
+  writeMarkdownSummary(path.join(path.dirname(path.resolve(mdFile)), "Summary.md"));
+}
 // The findings document's list of excluded scenarios (comparison.config.json)
 writeFindingsExclusions(Object.keys(calculator().adapters));

@@ -471,6 +471,15 @@ each test's pages: its **input mapping** page, then a page per scenario with its
 your adapter gave your calculator) and results (NIR, GEETA, yours, findings, explanation, check). The pages open straight from disk. Your own CSS goes in
 `<docsDir>/html/custom.css`, which is never overwritten.
 
+The dashboard links to a **summary** (`<docsDir>/html/summary.html`, and `<docsDir>/Summary.md` beside
+`TestScenarios.md`): an overview to send the calculator provider, without the dashboard's table. It gives the share of
+results matching, then each issue once (a section of your findings, as on the dashboard) with its findings title, the
+explanation behind most of its results, and the tests and scenarios it affects, grouped by what it asks for:
+defects and coverage gaps in the calculator, method, data or constant differences to align, GEETA errors (`Workbook
+defect`) to be fixed in GEETA, and other differences. An issue whose explanations differ in type goes by the type
+behind most of its results; one whose check fails or whose evidence changed is marked provisional. Adapter defects and
+unexplained differences are only counted, as they need nothing from the provider.
+
 A test's **input mapping** page shows, in the middle, the mapping table of all its scenarios at once: every neutral
 input, the values the scenarios give it, the GEETA workbook field it is written to and your calculator's input(s) it
 reaches (`=` copied, `÷1000` a unit conversion, `↦` looked up, `ƒ` calculated from it). An input is "not used by"
