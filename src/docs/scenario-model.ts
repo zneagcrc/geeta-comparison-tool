@@ -49,14 +49,21 @@ export const humanizeMember = (name: string) => {
   return m ? splitCamel(m[1].replace(/_/g, " ")) : humanize(name);
 };
 
-/** VEERG_4_6_1_1__1_TotalAnnualMethaneEmissions_Result_Method1 -> "4.6.1.1 (1) Total Annual Methane Emissions: Method 1". */
+/**
+ * VEERG_4_6_1_1__1_TotalAnnualMethaneEmissions_Result_Method1 -> "4.6.1.1 (1) Total Annual Methane Emissions: Method 1";
+ * ..._Result_Method2_RotationAverage -> "...: Method 2, rotation average".
+ */
 export const humanizeResult = (name: string) => {
   if (!/^VEERG_/i.test(name)) return humanize(name);
   const s = name.slice(6);
   const rest = (r: string) =>
     splitCamel(
       r
-        .replace(/_Result(?:_(.+?))?_Method(\d+)(_CO2e)?$/i, (_, part, n, co2e) => `${part ? `_${part}` : ""}: Method ${n}${co2e ? " (CO2e)" : ""}`)
+        // VEERG_1.2.1.2 adds rotation averages (16.6: ..._Result_Method1_RotationAverage)
+        .replace(
+          /_Result(?:_(.+?))?_Method(\d+)(_CO2e)?(_RotationAverage)?$/i,
+          (_, part, n, co2e, avg) => `${part ? `_${part}` : ""}: Method ${n}${co2e ? " (CO2e)" : ""}${avg ? ", rotation average" : ""}`,
+        )
         .replace(/_/g, " "),
     );
   const m = s.match(/^([0-9_]+?)__([0-9]+)_(.*)$/);

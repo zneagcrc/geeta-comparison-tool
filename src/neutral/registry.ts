@@ -99,6 +99,9 @@ const SPEC_MODULES: NeutralModule[] = [
       ["Poultry", "Poultry"],
       ["CroppingGrains", "Grains"],
       ["CroppingCotton", "Cotton"],
+      ["CroppingSugar", "Sugar"],
+      ["HorticultureAnnual", "Annual horticulture"],
+      ["HorticulturePerennial", "Perennial horticulture"],
       ["EnvironmentalPlantings", "Environmental plantings"],
     ] as const
   ).map(([name, label]): NeutralModule => {

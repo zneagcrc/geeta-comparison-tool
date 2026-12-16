@@ -40,7 +40,8 @@ export const LULUCF: ModuleSpec = {
       place: "inputs",
       key: "savanna burning emissions assigned to this enterprise (fraction)",
     },
-    // 16.6: perennial woody crop type c (the group only narrows the workbook's list of types)
+    // 16.6: perennial woody crop type c (the group only narrows the workbook's list of types). VEERG_1.2.1.2 renames
+    // them X_Cell_Crop_PerennialCropCategory and X_Cell_Crop_PerennialCropType (src/neutral/geeta-format.ts)
     { cell: "X_Cell_PerennialWoodyCrop_CropGroup", place: "workbook", key: "perennial crop group" },
     { cell: "X_Cell_PerennialWoodyCrop_CropType", place: "inputs", key: "perennial woody crop type c" },
     { cell: "X_Cell_PerennialWoodyCrop_StemDensity", place: "inputs", key: "ActualStemDensity" },
@@ -263,7 +264,10 @@ export const LULUCF: ModuleSpec = {
       kind: "rows",
       table: "Table_Input_PerennialCropPlantings",
       place: "inputs",
-      // 16.6.1.1 (1): areas of crop type c planted t years ago
+      // 16.6.1.1 (1): areas of crop type c planted t years ago. From VEERG_1.2.1.2 one row per block, planted and
+      // cleared whole: its area (A_ct, and AC_c when the block is cleared in the reporting period) and the planned end
+      // of its rotation, the clearing date (16.6.1.3, 16.6.1.4: t_clearingc), in place of the clearing table below.
+      // A scenario has one form or the other.
       key: "perennial woody crop plantings (16.6.1.1)",
       rowPrefix: "Row",
       props: ROWS,
@@ -272,6 +276,10 @@ export const LULUCF: ModuleSpec = {
         { field: "DatePlanted", key: "date planted" },
         { field: "AreaPlanted", key: "A_ct" },
         { field: "YearsSincePlanting", key: `t_ct (${CALCULATED})` },
+        { field: "AreaPlantedAndCleared", key: "A_ct (area planted, and AC_c when cleared in the reporting period)" },
+        { field: "YearsSincePlantingToInventoryYear", key: `t_ct (years since planting to the inventory year, ${CALCULATED})` },
+        { field: "RotationEndClearingDate", key: "rotation end clearing date" },
+        { field: "AgeOfTreesAtEndOfRotation", key: `age of trees at end of rotation (years, ${CALCULATED})` },
       ],
     },
     {
@@ -279,7 +287,8 @@ export const LULUCF: ModuleSpec = {
       table: "Table_Input_PerennialCropClearing",
       place: "inputs",
       // 16.6.1.3 (1), 16.6.1.4 (1): areas of crop type c cleared in the reporting period. The name and area planted
-      // come from the planting chosen unless entered.
+      // come from the planting chosen unless entered. VEERG_1.2.1.1 and earlier: from VEERG_1.2.1.2 the plantings
+      // table above gives each block's clearing date.
       key: "perennial woody crop clearing (16.6.1.3)",
       rowPrefix: "Row",
       props: ROWS,

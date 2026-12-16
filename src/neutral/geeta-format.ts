@@ -10,6 +10,7 @@
 //   toSpec(input)     a test input in the release's format -> the format the specs read
 //   fromSpec(fixture) a fixture the specs wrote -> the release's format (what GEETA's test runner reads)
 //
+// Cell renames (from VEERG_1.2.1.2) are translated too.
 // Changes that aren't renames (new inputs, inputs that moved) are in the specs themselves, which accept both forms.
 import fs from "node:fs";
 import path from "node:path";
@@ -30,7 +31,8 @@ type TableChanges = {
   /** Monthly keys: by calendar month name, or with a year ("January 2025"); new keys are Month1..Month12. */
   months?: { year?: string };
 };
-type SchemaChanges = { cells: Map<string, Unit>; removedCells: Set<string>; tables: Map<string, TableChanges> };
+/** `renamedCells`: new cell name -> the older release's (from VEERG_1.2.1.2, e.g. the LULUCF perennial crop selects). */
+type SchemaChanges = { cells: Map<string, Unit>; renamedCells: Map<string, string>; removedCells: Set<string>; tables: Map<string, TableChanges> };
 type Renames = { from: string; to: string; schemas: Record<string, any> };
 /** One step of the chain: a release's changes from the one before. `extras`: the step to 0.0.0.4 (see below). */
 type Step = { renames: Renames; file: string; extras: boolean };
@@ -144,6 +146,29 @@ const changesFor = (step: Step, test: string): SchemaChanges => {
   const schema = schemaOf(step, test);
   const unit = (u: any): Unit => (u?.to === "percent" ? "percent" : u?.to === "number" ? "number" : "fraction");
   const cells = new Map(Object.entries<any>(schema.cells?.unitChanged ?? {}).map(([c, u]) => [c, unit(u)]));
+  // A cell this workbook didn't have yet in this step (the workbook, or the cell, came later: the sugar and
+  // horticulture enterprises' crop residue cells) isn't in its entry, but the specs read it in SPEC_RELEASE's form.
+  // GEETA changes a cell's unit by name across its workbooks, so it takes the change the step's other workbooks agree
+  // on. The workbook's own entry wins.
+  const shared = new Map<string, Unit | null>();
+  for (const other of Object.values<any>(step.renames.schemas))
+    for (const [c, u] of Object.entries<any>(other?.cells?.unitChanged ?? {})) {
+      const was = shared.get(c);
+      shared.set(c, was === undefined || was === unit(u) ? unit(u) : null);
+    }
+  for (const [c, u] of shared) if (u && !cells.has(c)) cells.set(c, u);
+  // Cell renames, the same way: GEETA renames a cell by name across its workbooks, so a workbook that gained the cell
+  // under its new name (the perennial horticulture enterprise's crop selects) takes the rename the step's other
+  // workbooks agree on, unless its own entry renames the cell itself
+  const renamedCells = new Map(Object.entries<string>(schema.cells?.renamed ?? {}).map(([old, now]) => [now, old]));
+  const sharedRenames = new Map<string, string | null>();
+  for (const other of Object.values<any>(step.renames.schemas))
+    for (const [old, now] of Object.entries<string>(other?.cells?.renamed ?? {})) {
+      const was = sharedRenames.get(now);
+      sharedRenames.set(now, was === undefined || was === old ? old : null);
+    }
+  const ownOld = new Set(renamedCells.values());
+  for (const [now, old] of sharedRenames) if (old && !renamedCells.has(now) && !ownOld.has(old)) renamedCells.set(now, old);
   const tables = new Map<string, TableChanges>();
   const add = (table: string, t: any) => {
     const names = new Map<string, string>();
@@ -157,19 +182,23 @@ const changesFor = (step: Step, test: string): SchemaChanges => {
     const outer = new Map(step.extras ? UNLISTED_OUTER.filter((u) => u.table.test(table)).flatMap((u) => Object.entries(u.names)) : []);
     tables.set(table, { names, outer, units: new Map(Object.entries<any>(t.unitChanged ?? {}).map(([f, u]) => [f, unit(u)])), months });
   };
-  for (const [table, t] of Object.entries<any>(schema.tables ?? {})) add(table, t);
-  // A table this workbook gained in a later release came in under that release's names, so a step before it has
-  // nothing for the table here. The specs read the table in SPEC_RELEASE's names, so it takes the changes the
-  // workbooks that already had the table list in this step (e.g. the sheep enterprise's fertiliser and lime tables,
-  // added in 0.0.0.6, take the 0.0.0.4 renames the other enterprises list).
-  const { steps } = load();
-  const later = steps.slice(0, steps.indexOf(step));
-  for (const table of new Set(later.flatMap((s) => schemaOf(s, test).tablesAdded ?? []))) {
-    if (tables.has(table)) continue;
-    const other = Object.values<any>(step.renames.schemas).find((s) => s?.tables?.[table]);
-    if (other) add(table, other.tables[table]);
+  // A table its own entry lists with no renames or unit changes, where the step's other workbooks list them, takes
+  // theirs: 0.0.0.4 takes renames from the test files, so a workbook with no test then (the first perennial
+  // horticulture workbook) has only fields removed and added
+  const listedElsewhere = (table: string) => Object.values<any>(step.renames.schemas).find((s) => s !== schema && (s?.tables?.[table]?.renamed || s?.tables?.[table]?.unitChanged))?.tables[table];
+  for (const [table, t] of Object.entries<any>(schema.tables ?? {})) {
+    const other = !t?.renamed && !t?.unitChanged ? listedElsewhere(table) : undefined;
+    add(table, other ? { ...t, renamed: other.renamed, unitChanged: other.unitChanged } : t);
   }
-  const out = { cells, removedCells: new Set<string>(schema.cells?.removed ?? []), tables };
+  // A table this workbook gained later (the table, or the whole workbook: the sugar and horticulture enterprises) came
+  // in under that release's names, so a step before it has nothing for the table here, and the working copy's list
+  // may not name the workbook at all. The specs read the table in SPEC_RELEASE's names, so it takes the changes the
+  // workbooks that already had the table list in this step (e.g. the sheep enterprise's fertiliser and lime tables,
+  // added in 0.0.0.6, take the 0.0.0.4 renames the other enterprises list). GEETA renames a table by name across its
+  // workbooks, so a table its own entry doesn't list takes them too; its own entry wins.
+  for (const other of Object.values<any>(step.renames.schemas))
+    for (const [table, t] of Object.entries<any>(other?.tables ?? {})) if (!tables.has(table)) add(table, t);
+  const out = { cells, renamedCells, removedCells: new Set<string>(schema.cells?.removed ?? []), tables };
   changesCache.set(cacheKey, out);
   return out;
 };
@@ -254,8 +283,10 @@ const translateStep = (input: any, test: string, older: boolean, step: Step): an
     }
     // An input the newer release removed, written blank: left out
     if (!older && changes.removedCells.has(k) && (v === null || v === "" || v === undefined)) continue;
-    const unit = changes.cells.get(k);
-    out[k] = unit ? (older ? toPercentString(v, unit) : fromPercentString(v, unit)) : v;
+    // The unit list names cells by their new names
+    const now = older ? k : (([...changes.renamedCells].find(([, old]) => old === k)?.[0]) ?? k);
+    const unit = changes.cells.get(now);
+    out[older ? (changes.renamedCells.get(k) ?? k) : now] = unit ? (older ? toPercentString(v, unit) : fromPercentString(v, unit)) : v;
   }
   if (!older && Array.isArray(input.InputTables))
     for (const table of input.InputTables) {
@@ -303,7 +334,9 @@ export const fieldToSpec = (test: string, field: string, input: any) => {
   const start = startMonth(input);
   return load().steps.reduce((f, step) => {
     const [table, ...rest] = f.split(".");
-    const t = tableChanges(step, changesFor(step, test), table);
+    const changes = changesFor(step, test);
+    if (!rest.length) return changes.renamedCells.get(f) ?? f;
+    const t = tableChanges(step, changes, table);
     if (!t || !rest.length) return f;
     return [table, ...rest.map((k, i) => renameKey(k, t, start, true, i === 0 && rest.length > 1))].join(".");
   }, field);

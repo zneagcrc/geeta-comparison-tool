@@ -39,6 +39,7 @@ test, one file per fixture scenario, exported from the workbook test fixtures.
 |---|---|
 | `enterprise-pasture-beef`, `enterprise-dairy`, `enterprise-sheep`, `enterprise-feedlot`, `enterprise-pigs`, `enterprise-poultry` | Enterprise: Pasture beef, Dairy, Sheep, Beef feedlot, Pigs, Poultry |
 | `enterprise-cropping-grains`, `enterprise-cropping-cotton`, `enterprise-environmental-plantings` | Enterprise: Grains, Cotton, Environmental plantings |
+| `enterprise-cropping-sugar`, `enterprise-horticulture-annual`, `enterprise-horticulture-perennial` | Enterprise: Sugar, Annual horticulture, Perennial horticulture |
 
 An enterprise file is made of the module formats (`src/neutral/enterprise.ts`): one part per module under `modules`, by
 the module's section, sharing one `site`. Each workbook field belongs to exactly one part. The enterprises' chapter 16

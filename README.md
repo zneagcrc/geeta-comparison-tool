@@ -302,8 +302,8 @@ this package.
 The neutral format doesn't change between releases, so adapters built on it keep working. VEERG_0.0.0.4 (tooling
 contract 2) renamed many test inputs to the workbook headers, writes percentages as numbers (a 0-100 percent or a 0-1
 fraction, no more `"20%"` strings) and keys monthly tables `Month1`..`Month12` from the reporting period's start month.
-The neutral conversion reads the release's `Schemas/renames.json` and translates, so the same scenario gives the same
-neutral file in every release. Each release lists its changes from the one before (0.0.0.5's from 0.0.0.4), and the
+The neutral conversion reads the release's `Schemas/renames.json` and translates (field, row and, from 1.2.1.2, cell
+names), so the same scenario gives the same neutral file in every release. Each release lists its changes from the one before (0.0.0.5's from 0.0.0.4), and the
 conversion goes back step by step to 0.0.0.3, so it needs every release in between: `fetch` downloads the ones that
 aren't in `geeta-releases/` yet (a GEETA working copy also finds them in its own `Versions/<release>` folders). What
 does change is the data itself, where a release changed it: inputs it removed (`X_Cell_Site_Region`, the poultry
@@ -316,7 +316,8 @@ chapter 16 in every enterprise in place of the hand-entered planting removals, t
 produced and the fraction sold, cotton's allocation factors in place of its income shares, the head shorn in the
 sheep's wool production, and the LULUCF clearing settings, burning tables and carbon credits; 1.2.0 removed the
 market-based renewable percentages from the enterprises and Scope 3, and the dairy Method 2 fat and protein corrected
-milk production), options it renamed or corrected (e.g. `"Sprinkler irrigation"`; organic
+milk production; 1.2.1.2: one perennial woody crop planting row per block, with its planned rotation end clearing
+date, in place of the separate perennial crop clearing table), options it renamed or corrected (e.g. `"Sprinkler irrigation"`; organic
 fertiliser is now chosen by manure source, `"Beef cattle"`, with its N content looked up), and test values it fixed.
 A test that gains named scenarios calls its old single scenario `"Default scenario"`. An adapter that reads GEETA's test input directly, rather than through the neutral
 format, sees the release's own names.
